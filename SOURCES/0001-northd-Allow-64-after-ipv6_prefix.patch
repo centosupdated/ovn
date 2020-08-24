@@ -1,0 +1,89 @@
+From fbcef69a367112ff8012d0d0caec4320331f3641 Mon Sep 17 00:00:00 2001
+From: Russell Bryant <russell@ovn.org>
+Date: Wed, 19 Feb 2020 10:48:18 -0500
+Subject: [PATCH] northd: Allow /64 after ipv6_prefix
+
+We recently hit a bug in ovn-kubernetes, where I accidentally added
+/64 at the end of ipv6_prefix, to match the format we used for the
+subnet option for IPv4.  This was not allowed.
+
+This patch update ovn-northd to take the ipv6_prefix either with or
+without a trailing "/64".  It still enforces a /64 CIDR prefix length.
+
+A test case was updated to ensure that a prefix with "/64" is now
+accepted.
+
+Signed-off-by: Russell Bryant <russell@ovn.org>
+Acked-by: Numan Siddique <numans@ovn.org>
+
+(cherry-picked from upstream commit d425050eb95c2b0ab5312d79fd0d6bd4a7d6d6e8)
+
+Change-Id: I29b65254ad20a91945fad77083afc149cadc4f60
+---
+ ovn/northd/ovn-northd.c | 33 +++++++++++++++++++++++++++++++--
+ tests/ovn.at            |  4 +++-
+ 2 files changed, 34 insertions(+), 3 deletions(-)
+
+diff --git a/ovn/northd/ovn-northd.c b/ovn/northd/ovn-northd.c
+index 1d21f8c34..c225dd2e5 100644
+--- a/ovn/northd/ovn-northd.c
++++ b/ovn/northd/ovn-northd.c
+@@ -713,8 +713,37 @@ init_ipam_info_for_datapath(struct ovn_datapath *od)
+     const char *ipv6_prefix = smap_get(&od->nbs->other_config, "ipv6_prefix");
+ 
+     if (ipv6_prefix) {
+-        od->ipam_info.ipv6_prefix_set = ipv6_parse(
+-            ipv6_prefix, &od->ipam_info.ipv6_prefix);
++        if (strstr(ipv6_prefix, "/")) {
++            /* If a prefix length was specified, it must be 64. */
++            struct in6_addr mask;
++            char *error
++                = ipv6_parse_masked(ipv6_prefix,
++                                    &od->ipam_info.ipv6_prefix, &mask);
++            if (error) {
++                static struct vlog_rate_limit rl
++                    = VLOG_RATE_LIMIT_INIT(5, 1);
++                VLOG_WARN_RL(&rl, "bad 'ipv6_prefix' %s: %s",
++                             ipv6_prefix, error);
++                free(error);
++            } else {
++                if (ipv6_count_cidr_bits(&mask) == 64) {
++                    od->ipam_info.ipv6_prefix_set = true;
++                } else {
++                    static struct vlog_rate_limit rl
++                        = VLOG_RATE_LIMIT_INIT(5, 1);
++                    VLOG_WARN_RL(&rl, "bad 'ipv6_prefix' %s: must be /64",
++                                 ipv6_prefix);
++                }
++            }
++        } else {
++            od->ipam_info.ipv6_prefix_set = ipv6_parse(
++                ipv6_prefix, &od->ipam_info.ipv6_prefix);
++            if (!od->ipam_info.ipv6_prefix_set) {
++                static struct vlog_rate_limit rl
++                    = VLOG_RATE_LIMIT_INIT(5, 1);
++                VLOG_WARN_RL(&rl, "bad 'ipv6_prefix' %s", ipv6_prefix);
++            }
++        }
+     }
+ 
+     if (!subnet_str) {
+diff --git a/tests/ovn.at b/tests/ovn.at
+index c06337147..2e1c33237 100644
+--- a/tests/ovn.at
++++ b/tests/ovn.at
+@@ -12292,8 +12292,10 @@ ovn-nbctl set Logical_Switch ls1 \
+     other_config:subnet=10.1.0.0/24 other_config:ipv6_prefix="2001:db8:1::"
+ ovn-nbctl set Logical_Switch ls2 \
+     other_config:subnet=10.2.0.0/24 other_config:ipv6_prefix="2001:db8:2::"
++
++# A prefix length may be specified, but only if it is /64.
+ ovn-nbctl set Logical_Switch ls3 \
+-    other_config:subnet=10.3.0.0/24 other_config:ipv6_prefix="2001:db8:3::"
++    other_config:subnet=10.3.0.0/24 other_config:ipv6_prefix="2001:db8:3::/64"
+ 
+ ovn-nbctl lsp-add ls1 lp1
+ ovn-nbctl lsp-add ls2 lp2
+-- 
+2.26.2
+

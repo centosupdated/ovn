@@ -1,0 +1,31 @@
+From 56e3168c643953c789ca55b352623b08f8c97a7d Mon Sep 17 00:00:00 2001
+From: Russell Bryant <russell@ovn.org>
+Date: Fri, 25 Oct 2019 16:06:14 -0400
+Subject: [PATCH 1/5] northd: Fix table ID for IPv6 router ingress.
+
+I noticed that this table number was outdated.  This is now table 3.
+There are a few other sections of code for this table that were all
+correctly referencing table 3.
+
+Signed-off-by: Russell Bryant <russell@ovn.org>
+Acked-by: Numan Siddique <numans@ovn.org>
+---
+ ovn/northd/ovn-northd.c | 2 +-
+ 1 file changed, 1 insertion(+), 1 deletion(-)
+
+diff --git a/ovn/northd/ovn-northd.c b/ovn/northd/ovn-northd.c
+index 0e463e0a8..7cfeb60be 100644
+--- a/ovn/northd/ovn-northd.c
++++ b/ovn/northd/ovn-northd.c
+@@ -7046,7 +7046,7 @@ build_lrouter_flows(struct hmap *datapaths, struct hmap *ports,
+         free(snat_ips);
+     }
+ 
+-    /* Logical router ingress table 1: IP Input for IPv6. */
++    /* Logical router ingress table 3: IP Input for IPv6. */
+     HMAP_FOR_EACH (op, key_node, ports) {
+         if (!op->nbrp) {
+             continue;
+-- 
+2.23.0
+

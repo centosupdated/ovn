@@ -1,0 +1,38 @@
+From 610bac28e0e241b3ea266fb7c3745415c54452f4 Mon Sep 17 00:00:00 2001
+From: Russell Bryant <russell@ovn.org>
+Date: Fri, 25 Oct 2019 09:34:49 -0400
+Subject: [PATCH 6/6] controller: Downgrade a warning log message
+
+This log message was introduced in commit 5344f24ecb.  It gets hit
+under normal circumstances, so it would be better as a debug message
+instead of a warning.  I also expanded it to clarify that the next
+step will be to create the chassis record.
+
+This was found by trying to run the system-ovn.at tests, and they
+failed because of these unexpected warning log messages.
+
+Signed-off-by: Russell Bryant <russell@ovn.org>
+Acked-by: Numan Siddique <numans@ovn.org>
+---
+ ovn/controller/chassis.c | 5 +++--
+ 1 file changed, 3 insertions(+), 2 deletions(-)
+
+diff --git a/ovn/controller/chassis.c b/ovn/controller/chassis.c
+index b74a42cc8..4cd340124 100644
+--- a/ovn/controller/chassis.c
++++ b/ovn/controller/chassis.c
+@@ -484,8 +484,9 @@ chassis_get_record(struct ovsdb_idl_txn *ovnsb_idl_txn,
+         chassis_rec = chassis_lookup_by_name(sbrec_chassis_by_name,
+                                              chassis_info_id(&chassis_state));
+         if (!chassis_rec) {
+-            VLOG_WARN("Could not find Chassis : stored (%s) ovs (%s)",
+-                      chassis_info_id(&chassis_state), chassis_id);
++            VLOG_DBG("Could not find Chassis, will create it"
++                     ": stored (%s) ovs (%s)",
++                     chassis_info_id(&chassis_state), chassis_id);
+             if (ovnsb_idl_txn) {
+                 /* Recreate the chassis record.  */
+                 chassis_rec = sbrec_chassis_insert(ovnsb_idl_txn);
+-- 
+2.23.0
+
