@@ -16,6 +16,8 @@
 %define pkgver 2.13
 %define pkgname ovn%{pkgver}
 
+%define upstreamver 20.06
+
 #%%global commit0 7886ac9ed807d6ff942edde624a3f9331da7332a
 #%%global date 20200217
 #%%global shortcommit0 %(c=%{commit0}; echo ${c:0:7})
@@ -57,8 +59,8 @@ Name: %{pkgname}
 Summary: Open Virtual Network support
 Group: System Environment/Daemons
 URL: http://www.openvswitch.org/
-Version: %{pkgver}.0
-Release: 39%{?commit0:.%{date}git%{shortcommit0}}%{?dist}
+Version: %{upstreamver}.2
+Release: 11%{?commit0:.%{date}git%{shortcommit0}}%{?dist}
 Provides: openvswitch%{pkgver}-ovn-common = %{?epoch:%{epoch}:}%{version}-%{release}
 Obsoletes: openvswitch%{pkgver}-ovn-common < 2.11.0-1
 
@@ -76,7 +78,7 @@ Source: https://www.openvswitch.org/releases/ovn-%{version}.tar.gz
 %endif
 
 
-%define ovsver %{version}
+%define ovsver %{pkgver}.0
 
 %if 0%{?commit1:1}
 Source10: https://github.com/openvswitch/ovs/archive/%{commit1}.tar.gz#/openvswitch-%{shortcommit1}.tar.gz
@@ -105,125 +107,89 @@ Source506: x86_64-native-linuxapp-gcc-config
 
 # ovn-patches
 
+# Bug 1871056
+Patch01: 0001-Fix-the-data-type-for-DHCP-option-tftp_server-66.patch
+Patch02: 0002-Add-support-for-DHCP-domain-search-option-119.patch
+
 # OVN (including OVS if required) backports (0 - 399)
-# Bug 1812038
-Patch0: 0001-system-tests-Fix-occasional-failure-of-the-test-Load.patch
-Patch1: 0002-Broadcast-DHCPREPLY-when-BROADCAST-flag-is-set.patch
-Patch2: 0003-logical-fields-fix-memory-leak-caused-by-initialize-.patch
+# Bug 1861294
+# Bug 1829762
+# Bug 1846300
+# Bug 1857537
+# Bug 1858191
+# Bug 1861042
+# Bug 1860053
+# Bug 1861298
+# Bug 1853716
+# Bug 1866820
+Patch03: 0003-Support-packet-metadata-marking-for-logical-router-p.patch
+Patch04: 0004-ovn-nbctl-Enhance-lr-policy-add-to-set-the-options.patch
+Patch05: 0005-pinctrl-Support-DHCPRELEASE-and-DHCPINFORM-in-native.patch
+Patch06: 0006-Introduce-icmp6_error-action.patch
+Patch07: 0007-Introduce-icmp6.frag_mtu-action.patch
+Patch08: 0008-northd-introduce-icmp6_error-logical-flows-in-router.patch
+Patch09: 0009-Add-IP-address-normalization-to-ovn-utils.patch
+Patch10: 0010-Don-t-check-for-writeability-of-rhs-during-assignmen.patch
+Patch11: 0011-Add-expression-writeability-scopes.patch
+Patch12: 0012-Used-nested-actions-in-ct_commit.patch
+Patch13: 0013-Add-ECMP-symmetric-replies.patch
+Patch14: 0014-expr.c-Fix-argument-type-of-expr_write_scope.patch
+Patch15: 0015-Allow-bare-ct_commits-when-no-nested-actions-are-req.patch
 
-# Bug 1813046
-Patch10: 0001-ovn-northd-Add-lflows-to-by-pass-the-svc-monitor-pac.patch
+# Bug 1823003
+Patch16: 0016-Allow-force_snat-options-to-work-for-dual-stack-rout.patch
 
-# Bug 1816087
-Patch20: 0001-ovn-northd-Don-t-add-arp-responder-flows-for-lports-.patch
+# Bug 1836804
+Patch17: 0017-ovn-northd-Don-t-send-the-pkt-to-conntrack-if-it-is-.patch
+Patch18: 0018-ovn-northd-Don-t-send-the-pkt-to-conntrack-for-NAT-i.patch
 
-# Bug 1816616
-Patch30: 0001-ovn-northd-Forward-ARP-requests-on-localnet-ports.patch
-Patch31: 0001-ovn.at-Fix-ARP-test-that-fails-due-to-timing.patch
+# Bug 1861294
+# Bug 1829762
 
-# Bug 1815217
-Patch040: 0001-northd-do-not-insert-identical-lflows-in-S_ROUTER_IN.patch
-Patch041: 0002-ovn-northd-Skip-unsnat-flows-for-load-balancer-vips-.patch
+# Bug 1829109
+Patch19: 0020-Add-northd-and-ovn-controller-cluster-status-reset-c.patch
+Patch20: 0021-Fix-compilation-error-when-configured-with-enable-sp.patch
 
-# Bug 1819604
-Patch050: 0001-ovn-controller-Fix-potential-segfault-with-virtual-p.patch
-Patch051: 0001-ovn-controller-Skip-vport-bindings-done-through-OVS-.patch
+# Bug 1872681
+Patch30: 0001-Fix-ovn-controller-crash-when-a-lport-of-type-virtua.patch
 
-# Bug 1718372
-Patch060: 0001-Add-external_ids-column-for-tables-in-nb-schema.patch
-Patch061: 0001-Add-SCTP-support-to-load-balancers.patch
+# Bug 1871054
+Patch80: 0022-Avoid-nb_cfg-update-notification-flooding.patch
 
-# Bug 1815009
-Patch070: 0001-controller-use-LLA-IPv6-address-as-NS-source-address.patch
+# Bug 1871961
+Patch90: 0001-ovn-controller-Fix-incremental-processing-of-Port_Bi.patch
 
-# Bug 1822859
-Patch080: 0001-ovn-ctl-Provide-the-option-to-configure-inactive-pro.patch
+# Bug 1874745
+Patch100: 0001-ovn-northd-Rate-limit-missing-chassis-log.patch
 
-# Bug 1823226
-Patch090: 0001-tests-Wait-up-to-OVS_CTL_TIMEOUT-seconds.patch
-Patch091: 0002-controller-Add-ipv6-prefix-delegation-state-machine.patch
-Patch092: 0003-northd-Add-logical-flows-for-dhcpv6-pfd-parsing.patch
+# Bug 1812820
+Patch110: 0001-lex-Allow-unmasked-bits-in-value-mask-tokens.patch
 
-# Bug 1778016
-Patch100: 0001-ovn-nbctl-Create-daemon-control-socket-in-ovn-run-di.patch
+# Bug 1873455
+Patch115: 0001-ovn-nbctl-Deal-with-nb_cfg-overflows.patch
 
-# Bug 1801058
-Patch110: 0001-pinctrl-Handle-service-monitors-even-if-the-lport-do.patch
+# Bug 1875727
+Patch120: 0001-pinctrl-Fix-incorrect-warning-message-for-multicast-.patch
 
-# Bug 1825334
-Patch120: 0001-ovn-northd-Limit-IPv6-ND-NS-RA-RS-to-the-local-netwo.patch
+# Bug 1873032
+Patch130: 0001-chassis-Fix-the-way-encaps-are-updated-for-a-chassis.patch
+Patch131: 0002-chassis-Fix-chassis_private-record-updates-when-the-.patch
 
-# Bug 1819069
-# Bug 1778016
-Patch130: 0001-DNS-Make-DNS-lookups-case-insensitive.patch
-Patch131: 0002-Create-daemon-pidfiles-in-ovn-run-dir.patch
+# Bug 1875337
+Patch140: 0001-northd-fix-empty_lb_backends-controller_event-for-IP.patch
 
-# Bug 1819785
-Patch140: 0001-Fix-conntrack-entry-leaks-because-of-TCP-RST-packets.patch
+# Bug 1857563
+Patch150: 0001-Introduce-DHCPDECLINE-msg-support-to-OVN-DHCP-server.patch
 
-# Bug 1827403
-Patch150: 0001-ovn-northd-Optimize-flows-for-LB-Hairpin-traffic.patch
+# Bug 1831558
+Patch160: 0001-ovn-ctl-introduce-ovsdb-n-s-b-wrapper-options.patch
 
-# Bug 1817606
-Patch160: 0001-Rely-on-unique-name-for-ovn-qos-meters.patch
+# Bug 1878451
+Patch170: 0001-ovn-northd-Fix-multiple-ARP-replies-for-SNAT-entries.patch
 
-# Bug 1826623
-Patch170: 0001-IPv6-PD-assume-status-to-be-Success-if-not-present.patch
-
-# Bug 1827090
-Patch180: 0001-IPv6-PD-time-parameter-checks.patch
-
-# Bug 1828637
-Patch190: 0001-ovn-northd-Clear-SB-records-depending-on-stale-datap.patch
-Patch191: 0002-ovn-northd-Fix-tunnel_key-allocation-for-SB-Port_Bin.patch
-
-# Bug 1826683 and 1827084
-Patch200: 0001-Disable-IPv6-prefix-reporting-if-IPv6-PD-is-disabled.patch
-Patch201: 0002-controller-Add-garbage-collector-for-ipv6_prefixd.patch
-Patch202: 0003-IPv6-PD-Disable-pd-processing-if-the-router-port-is-.patch
-
-# Bug 1823755
-Patch210: 0001-Fix-ACL-reject-action-for-UDP-packets.patch
-
-# Bug 1707513
-# Bug 1825073
-Patch220: 0001-controller-Use-OpenFlow-version-1.5.patch
-Patch221: 0002-ovn-northd-Fix-memory-leak-and-incorrect-limiting-of.patch
-Patch222: 0003-Support-selection-fields-in-load-balancer.patch
-Patch223: 0004-tests-Fix-occasional-failures-for-test-85.patch
-
-# Bug 1834655
-Patch230: 0001-pinctrl-Fix-icmp6-packet-corruption-issue.patch
-
-# Bug 1827769
-Patch240: 0001-ovn-northd-Fix-leak-of-lport-addresses-during-DHCPv6.patch
-Patch241: 0002-ovn-northd-Fix-memory-leak-in-case-of-duplicate-logi.patch
-
-# Bug 1779854
-Patch250: 0001-ofctrl-Split-large-group_mod-messages-up.patch
-
-# Bug 1836976
-Patch260: 0001-ovn-northd-Remove-useless-flow-for-GW_REDIRECT.patch
-Patch261: 0002-Revert-Manage-ARP-process-locally-in-a-DVR-scenario.patch
-Patch262: 0003-controller-fix-ip-buffering-with-static-routes.patch
-Patch263: 0004-northd-manage-ARP-request-locally-for-FIP-traffic.patch
-
-# Bug 1843512
-Patch270: 0001-Make-the-notify-calls-work-with-IPv6-in-the-OCF-reso.patch
-
-# Bug 1832176
-# Bug 1804576
-Patch280: 0001-Fix-ovn-controller-generated-packets-from-getting-dr.patch
-Patch281: 0002-Honour-router_preference-for-solicited-RA.patch
-
-# Bug 1848398
-Patch290: 0001-northd-By-pass-IPv6-Router-Adv-and-Router-Solicitati.patch
-
-# Bug 1818128
-Patch300: 0001-Split-SB-Port_Group-per-datapath.patch
-
-# Bug 1849162
-Patch310: 0001-ovn-northd-Fix-the-missing-lflow-issue-in-LS_OUT_PRE.patch
+# Bug 1858878
+Patch180: 0001-I-P-engine-Provide-the-option-to-store-client-data-i.patch
+Patch181: 0002-ovn-controller-Persist-the-conjunction-ids-allocated.patch
 
 # OpenvSwitch backports (800-) if required.
 Patch800: 0001-Revert-ovsdb-idl-Avoid-sending-redundant-conditional.patch
@@ -232,6 +198,9 @@ Patch810: 0003-ovsdb-idl-Try-committing-the-pending-txn-in-ovsdb_id.patch
 
 # Bug 1808580
 Patch820: 0001-ovsdb-idl-Avoid-inconsistent-IDL-state-with-OVSDB_MO.patch
+
+# Bug 1829762
+Patch830: 0019-ovsdb-idl-Add-function-to-reset-min_index.patch
 
 # FIXME Sphinx is used to generate some manpages, unfortunately, on RHEL, it's
 # in the -optional repository and so we can't require it directly since RHV
@@ -675,10 +644,123 @@ fi
 %{_unitdir}/ovn-controller-vtep.service
 
 %changelog
-* Wed Jul 08 2020 Numan Siddique <dceara@redhat.com> - 2.13.0-39
+* Tue Sep 16 2020 Numan Siddique <nusiddiq@redhat.com> - 20.06.2-11
+- Backport "ovn-controller: Persist the conjunction ids allocated for conjuctive matches." (#1858878)
+- Backport "I-P engine: Provide the option to store client data in engine ctx." (#1858878)
+
+* Mon Sep 15 2020 Numan Siddique <nusiddiq@redhat.com> - 20.06.2-10
+- Backport "ovn-northd: Fix multiple ARP replies for SNAT entries configured on a distributed router." (#1878451)
+
+* Tue Sep 8 2020 Lorenzo Bianconi <lorenzo.bianconi@redhat.com> - 20.06.2-9
+- Backport "ovn-ctl: introduce ovsdb-{n, s}b-wrapper options" (#1831558)
+
+* Tue Sep 8 2020 Lorenzo Bianconi <lorenzo.bianconi@redhat.com> - 20.06.2-8
+- Backport "Introduce DHCPDECLINE msg support to OVN DHCP server" (#1857563)
+
+* Mon Sep 7 2020 Lorenzo Bianconi <lorenzo.bianconi@redhat.com> - 20.06.2-7
+- Backport "northd: fix empty_lb_backends controller_event for IPv6" (#1875337)
+
+* Fri Sep 4 2020 Dumitru Ceara <dceara@redhat.com> - 20.06.2-6
+- Backport "chassis: Fix the way encaps are updated for a chassis record." (#1873032)
+- Backport "chassis: Fix chassis_private record updates when the system-id changes." (#1873032)
+
+* Fri Sep 4 2020 Dumitru Ceara <dceara@redhat.com> - 20.06.2-5
+- Backport "lex: Allow unmasked bits in value/mask tokens." (#1812820)
+- Backport "ovn-nbctl: Deal with nb_cfg overflows." (#1873455)
+- Backport "pinctrl: Fix incorrect warning message for multicast querier." (#1875727)
+
+* Wed Sep 2 2020 Dumitru Ceara <dceara@redhat.com> - 20.06.2-4
+- Backport "ovn-northd: Rate limit missing chassis log." (#1874745)
+
+* Mon Aug 31 2020 Dumitru Ceara <dceara@redhat.com> - 20.06.2-3
+- Backport "ovn-controller: Fix incremental processing of Port_Binding deletes." (#1871961)
+
+* Wed Aug 26 2020 Numan Siddique <nusiddiq@redhat.com> - 20.06.2-2
+- Backport "Fix ovn-controller crash when a lport of type 'virtual' is deleted." (#1872681)
+
+* Sat Aug 22 2020 Numan Siddique <nusiddiq@redhat.com> - 20.06.2-1
+- Sync the OVN sources with the upstream v20.06.2 release and reorder
+  the other patches.
+
+* Fri Aug 21 2020 Numan Siddique <nusiddiq@redhat.com> - 20.06.1-18
+- Backport "Avoid nb_cfg update notification flooding" (#1871054)
+
+* Fri Aug 21 2020 Numan Siddique <nusiddiq@redhat.com> - 20.06.1-17
+- Backport "Fix the data type for DHCP option tftp_server (66)" (#1871056)
+- Backport "Add support for DHCP domain search option (119)" (#1871056)
+
+* Thu Aug 20 2020 Numan Siddique <nusiddiq@redhat.com> - 20.06.1-16
+- Backport "ovsdb-idl: Add function to reset min_index." (#1829109)
+- Backport "Add northd and ovn-controller cluster status reset commands." (#1829109)
+- Backport "Fix compilation error when configured with --enable-sparse." (#1829109)
+
+* Wed Aug 19 2020 Numan Siddique <nusiddiq@redhat.com> - 20.06.1-15
+- Backport "northd: Fix the routing for external logical ports of bridged logical switches." (#1829762)
+
+* Tue Aug 11 2020 Numan Siddique <nusiddiq@redhat.com> - 20.06.1-14
+- Backport "ovn-northd: Add ARP responder flows for SNAT entries." (#1861294)
+
+* Mon Aug 10 2020 Numan Siddique <nusiddiq@redhat.com> - 20.06.1-13
+- Backport "ovn-northd: Don't send the pkt to conntrack if it is to be routed in egress stage." (#1836804)
+- Backport "ovn-northd: Don't send the pkt to conntrack for NAT if its not destined for LB VIP." (#1836804)
+
+* Mon Aug 10 2020 Numan Siddique <nusiddiq@redhat.com> - 20.06.1-12
+- Backport "Allow force_snat options to work for dual-stack routers." (#1823003)
+
+* Mon Aug 10 2020 Numan Siddique <nusiddiq@redhat.com> - 20.06.1-11
+- Synced with the upstream branch-20.06 commit cd31e32f028fa7a06a7faaeeace307c1086e25b4
+- This includes the flow explosion patches. (#1847537)
+
+* Fri Aug 7 2020 Dumitru Ceara <dceara@redhat.com> - 20.06.1-10
+- Backport "chassis: Propagate ovn-monitor-all external-id to Chassis:other_config." (#1866820)
+- Backport "pinctrl: Avoid flushing of non-local IGMP_Groups." (#1866820)
+
+* Thu Aug 6 2020 Mark Michelson <mmichels@redhat.com> - 20.06.1-9
+- Backport "Allow bare ct_commits when no nested actions are required."
+
+* Mon Aug 3 2020 Dumitru Ceara <dceara@redhat.com> - 20.06.1-8
+- Backport "expr.c: Fix argument type of expr_write_scope()." (#1849683)
+- Backport "ovn-detrace: Add support for multiple remotes." (#1853716)
+- Backport "ovn-detrace: Support SSL remotes." (#1853716)
+
+* Thu Jul 30 2020 Mark Michelson <mmichels@redhat.com> - 20.06.1-7
+- Backport ECMP symmetric reply patch series (#1849683)
+
+* Wed Jul 29 2020 Numan Siddique <nusiddiq@redhat.com> - 20.06.1-6
+- Backport "ovn-controller: Release lport if the ofport of the VIF is -1.". (#1861298)
+
+* Tue Jul 28 2020 Numan Siddique <nusiddiq@redhat.com> - 20.06.1-5
+- Backport "ovn-controller: Fix the missing flows when logical router port is added after its peer." (#1860053)
+- Backport "ovn-controller: Clear flows not associated with db rows in physical flow change handler." (#1861042)
+
+* Fri Jul 17 2020 Numan Siddique <nusiddiq@redhat.com> - 20.06.1-4
+- Backport "ovn-controller: Fix the missing ct zone entries for container ports." (#1858191)
+
+* Thu Jul 16 2020 Numan Siddique <nusiddiq@redhat.com> - 20.06.1-3
+- Backport "ovn-controller: Fix the missing flows with monitor-all set to True" (#1857537)
+
+* Thu Jul 9 2020 Lorenzo Bianconi <lorenzo.bianconi@redhat.com> - 20.06.1-2
+- Backport "Introduce icmp6_error action" (#1846300)
+- Backport "Introduce icmp6.frag_mtu action" (#1846300)
+- Backport "northd: introduce icmp6_error logical flows in router pipeline" (#1846300)
+
+* Thu Jul 09 2020 Numan Siddique <nusiddiq@redhat.com> - 20.06.1-1
+- Backport "Support packet metadata marking for logical router policies." (#1828933)
+- Backport "ovn-nbctl: Enhance lr-policy-add to set the options."(#1828933)
+- Backport "pinctrl: Support DHCPRELEASE and DHCPINFORM in native OVN dhcp responder." (#1801258)
+
+* Thu Jul 09 2020 Numan Siddique <nusiddiq@redhat.com> - 20.06.1-0
+- Synced the upstream v20.06.1 source.
+- This resolves the following BZs:
+-    1846189
+-    1850511
+-    1818128
+-    1805630
+
+* Wed Jul 08 2020 Numan Siddique <nusiddiq@redhat.com> - 2.13.0-39
 - Backport "ovn-northd: Fix the missing lflow issue in LS_OUT_PRE_LB." (#1849162)
 
-* Wed Jul 08 2020 Numan Siddique <dceara@redhat.com> - 2.13.0-38
+* Wed Jul 08 2020 Numan Siddique <nusiddiq@redhat.com> - 2.13.0-38
 - Backport "Split SB Port_Group per datapath." (#1818128)
 
 * Fri Jun 19 2020 Dumitru Ceara <dceara@redhat.com> - 2.13.0-37
