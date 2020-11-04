@@ -1,7 +1,7 @@
-From 3ad242eef272a8cc31a18a1b047ba7d54e861b0d Mon Sep 17 00:00:00 2001
+From 1de31c3a531f5db6793819fa18f6e69304db929c Mon Sep 17 00:00:00 2001
 From: Mark Michelson <mmichels@redhat.com>
 Date: Fri, 1 May 2020 15:13:08 -0400
-Subject: [PATCH 19/22] ovsdb-idl: Add function to reset min_index.
+Subject: [PATCH 4/4] ovsdb-idl: Add function to reset min_index.
 
 If an administrator removes all of the databases in a cluster from
 disk, then ovsdb IDL clients will have a problem. The databases will all

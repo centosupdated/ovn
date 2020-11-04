@@ -1,7 +1,7 @@
-From 7d3fe4b24896304bc1d832f95a425fa62c48f7f8 Mon Sep 17 00:00:00 2001
+From e8922fefa62184cdd0ff808f4e52de74e8d9bbe5 Mon Sep 17 00:00:00 2001
 From: Dumitru Ceara <dceara@redhat.com>
 Date: Wed, 25 Mar 2020 21:15:23 +0100
-Subject: [PATCH] Revert "ovsdb-idl: Avoid sending redundant conditional
+Subject: [PATCH 1/4] Revert "ovsdb-idl: Avoid sending redundant conditional
  monitoring updates"
 
 This reverts commit 5351980b047f4dd40be7a59a1e4b910df21eca0a.
@@ -43,7 +43,7 @@ Change-Id: Iaa24bc949d648e8fa29abea1fe8fb5878ba45864
  1 file changed, 2 deletions(-)
 
 diff --git a/openvswitch-2.13.0/lib/ovsdb-idl.c b/openvswitch-2.13.0/lib/ovsdb-idl.c
-index 190143f..1535ad7 100644
+index 190143f36..1535ad7b5 100644
 --- a/openvswitch-2.13.0/lib/ovsdb-idl.c
 +++ b/openvswitch-2.13.0/lib/ovsdb-idl.c
 @@ -610,7 +610,6 @@ ovsdb_idl_db_clear(struct ovsdb_idl_db *db)
@@ -63,5 +63,5 @@ index 190143f..1535ad7 100644
      ovsdb_idl_db_track_clear(db);
  
 -- 
-1.8.3.1
+2.26.2
 

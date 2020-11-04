@@ -1,7 +1,7 @@
-From 22a9d1b20218d2467f30c9a87205344ff787bcf8 Mon Sep 17 00:00:00 2001
+From a2271039d49a12390ca3118fb3a90a057577d360 Mon Sep 17 00:00:00 2001
 From: Numan Siddique <numans@ovn.org>
 Date: Fri, 5 Jun 2020 14:00:29 +0530
-Subject: [PATCH 3/3] ovsdb idl: Try committing the pending txn in
+Subject: [PATCH 2/4] ovsdb idl: Try committing the pending txn in
  ovsdb_idl_loop_run.
 
 The function ovsdb_idl_loop_run(), after calling ovsdb_idl_run(),

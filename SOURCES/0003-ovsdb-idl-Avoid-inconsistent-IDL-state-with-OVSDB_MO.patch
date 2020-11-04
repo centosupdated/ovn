@@ -1,7 +1,7 @@
-From 966dd7bc7fb7931d7616ca886dc24ecb1f34cced Mon Sep 17 00:00:00 2001
+From 2b29d852dc13843c72c3820fb82c1b123f3f77d7 Mon Sep 17 00:00:00 2001
 From: Dumitru Ceara <dceara@redhat.com>
 Date: Thu, 28 May 2020 14:32:31 +0200
-Subject: [PATCH] ovsdb-idl: Avoid inconsistent IDL state with
+Subject: [PATCH 3/4] ovsdb-idl: Avoid inconsistent IDL state with
  OVSDB_MONITOR_V3.
 
 Assuming an ovsdb client connected to a database using OVSDB_MONITOR_V3
@@ -87,12 +87,12 @@ Signed-off-by: Ilya Maximets <i.maximets@ovn.org>
 Change-Id: I4f3cd43cf69dfe76eb65c9709b759e5062c29e89
 ---
  openvswitch-2.13.0/lib/ovsdb-idl-provider.h |   8 +-
- openvswitch-2.13.0/lib/ovsdb-idl.c          | 167 ++++++++++++++++++++++++----
- openvswitch-2.13.0/tests/ovsdb-idl.at       |  56 ++++++++++
+ openvswitch-2.13.0/lib/ovsdb-idl.c          | 167 +++++++++++++++++---
+ openvswitch-2.13.0/tests/ovsdb-idl.at       |  56 +++++++
  3 files changed, 206 insertions(+), 25 deletions(-)
 
 diff --git a/openvswitch-2.13.0/lib/ovsdb-idl-provider.h b/openvswitch-2.13.0/lib/ovsdb-idl-provider.h
-index 30d1d08..00497d9 100644
+index 30d1d08eb..00497d940 100644
 --- a/openvswitch-2.13.0/lib/ovsdb-idl-provider.h
 +++ b/openvswitch-2.13.0/lib/ovsdb-idl-provider.h
 @@ -122,8 +122,12 @@ struct ovsdb_idl_table {
@@ -111,7 +111,7 @@ index 30d1d08..00497d9 100644
  
  struct ovsdb_idl_class {
 diff --git a/openvswitch-2.13.0/lib/ovsdb-idl.c b/openvswitch-2.13.0/lib/ovsdb-idl.c
-index 2d35179..8eb4213 100644
+index 2d351791f..8eb421366 100644
 --- a/openvswitch-2.13.0/lib/ovsdb-idl.c
 +++ b/openvswitch-2.13.0/lib/ovsdb-idl.c
 @@ -240,6 +240,10 @@ static void ovsdb_idl_send_monitor_request(struct ovsdb_idl *,
@@ -392,7 +392,7 @@ index 2d35179..8eb4213 100644
                                json_string_create(db->class_->database),
                                json_clone(db->monitor_id),
 diff --git a/openvswitch-2.13.0/tests/ovsdb-idl.at b/openvswitch-2.13.0/tests/ovsdb-idl.at
-index cc38d69..a5ca966 100644
+index cc38d69c1..a5ca96646 100644
 --- a/openvswitch-2.13.0/tests/ovsdb-idl.at
 +++ b/openvswitch-2.13.0/tests/ovsdb-idl.at
 @@ -1814,3 +1814,59 @@ m4_define([OVSDB_CHECK_IDL_LEADER_ONLY_PY],
@@ -456,5 +456,5 @@ index cc38d69..a5ca966 100644
 +009: done
 +]])
 -- 
-1.8.3.1
+2.26.2
 

@@ -16,7 +16,7 @@
 %define pkgver 2.13
 %define pkgname ovn%{pkgver}
 
-%define upstreamver 20.06
+%define upstreamver 20.09
 
 #%%global commit0 7886ac9ed807d6ff942edde624a3f9331da7332a
 #%%global date 20200217
@@ -59,8 +59,8 @@ Name: %{pkgname}
 Summary: Open Virtual Network support
 Group: System Environment/Daemons
 URL: http://www.openvswitch.org/
-Version: %{upstreamver}.2
-Release: 11%{?commit0:.%{date}git%{shortcommit0}}%{?dist}
+Version: %{upstreamver}.0
+Release: 2%{?commit0:.%{date}git%{shortcommit0}}%{?dist}
 Provides: openvswitch%{pkgver}-ovn-common = %{?epoch:%{epoch}:}%{version}-%{release}
 Obsoletes: openvswitch%{pkgver}-ovn-common < 2.11.0-1
 
@@ -74,7 +74,7 @@ Source: https://github.com/ovn-org/ovn/archive/%{commit0}.tar.gz#/ovn-%{shortcom
 # Upstream version is called 20.03, not 2.13. Once we switch to using the
 # same versioning scheme for RH, we can reference %{version} here.
 # XXX Are OVN releases listed on openvswitch.org?
-Source: https://www.openvswitch.org/releases/ovn-%{version}.tar.gz
+Source: https://github.com/ovn-org/ovn/archive/v%{version}.tar.gz#/ovn-%{version}.tar.gz
 %endif
 
 
@@ -107,100 +107,23 @@ Source506: x86_64-native-linuxapp-gcc-config
 
 # ovn-patches
 
-# Bug 1871056
-Patch01: 0001-Fix-the-data-type-for-DHCP-option-tftp_server-66.patch
-Patch02: 0002-Add-support-for-DHCP-domain-search-option-119.patch
-
 # OVN (including OVS if required) backports (0 - 399)
-# Bug 1861294
-# Bug 1829762
-# Bug 1846300
-# Bug 1857537
-# Bug 1858191
-# Bug 1861042
-# Bug 1860053
-# Bug 1861298
-# Bug 1853716
-# Bug 1866820
-Patch03: 0003-Support-packet-metadata-marking-for-logical-router-p.patch
-Patch04: 0004-ovn-nbctl-Enhance-lr-policy-add-to-set-the-options.patch
-Patch05: 0005-pinctrl-Support-DHCPRELEASE-and-DHCPINFORM-in-native.patch
-Patch06: 0006-Introduce-icmp6_error-action.patch
-Patch07: 0007-Introduce-icmp6.frag_mtu-action.patch
-Patch08: 0008-northd-introduce-icmp6_error-logical-flows-in-router.patch
-Patch09: 0009-Add-IP-address-normalization-to-ovn-utils.patch
-Patch10: 0010-Don-t-check-for-writeability-of-rhs-during-assignmen.patch
-Patch11: 0011-Add-expression-writeability-scopes.patch
-Patch12: 0012-Used-nested-actions-in-ct_commit.patch
-Patch13: 0013-Add-ECMP-symmetric-replies.patch
-Patch14: 0014-expr.c-Fix-argument-type-of-expr_write_scope.patch
-Patch15: 0015-Allow-bare-ct_commits-when-no-nested-actions-are-req.patch
 
-# Bug 1823003
-Patch16: 0016-Allow-force_snat-options-to-work-for-dual-stack-rout.patch
+# Bug 1845109
+Patch001: 0001-ovn-nbctl-add-may-exist-if-exists-options-for-policy.patch
 
-# Bug 1836804
-Patch17: 0017-ovn-northd-Don-t-send-the-pkt-to-conntrack-if-it-is-.patch
-Patch18: 0018-ovn-northd-Don-t-send-the-pkt-to-conntrack-for-NAT-i.patch
-
-# Bug 1861294
-# Bug 1829762
-
-# Bug 1829109
-Patch19: 0020-Add-northd-and-ovn-controller-cluster-status-reset-c.patch
-Patch20: 0021-Fix-compilation-error-when-configured-with-enable-sp.patch
-
-# Bug 1872681
-Patch30: 0001-Fix-ovn-controller-crash-when-a-lport-of-type-virtua.patch
-
-# Bug 1871054
-Patch80: 0022-Avoid-nb_cfg-update-notification-flooding.patch
-
-# Bug 1871961
-Patch90: 0001-ovn-controller-Fix-incremental-processing-of-Port_Bi.patch
-
-# Bug 1874745
-Patch100: 0001-ovn-northd-Rate-limit-missing-chassis-log.patch
-
-# Bug 1812820
-Patch110: 0001-lex-Allow-unmasked-bits-in-value-mask-tokens.patch
-
-# Bug 1873455
-Patch115: 0001-ovn-nbctl-Deal-with-nb_cfg-overflows.patch
-
-# Bug 1875727
-Patch120: 0001-pinctrl-Fix-incorrect-warning-message-for-multicast-.patch
-
-# Bug 1873032
-Patch130: 0001-chassis-Fix-the-way-encaps-are-updated-for-a-chassis.patch
-Patch131: 0002-chassis-Fix-chassis_private-record-updates-when-the-.patch
-
-# Bug 1875337
-Patch140: 0001-northd-fix-empty_lb_backends-controller_event-for-IP.patch
-
-# Bug 1857563
-Patch150: 0001-Introduce-DHCPDECLINE-msg-support-to-OVN-DHCP-server.patch
-
-# Bug 1831558
-Patch160: 0001-ovn-ctl-introduce-ovsdb-n-s-b-wrapper-options.patch
-
-# Bug 1878451
-Patch170: 0001-ovn-northd-Fix-multiple-ARP-replies-for-SNAT-entries.patch
-
-# Bug 1858878
-Patch180: 0001-I-P-engine-Provide-the-option-to-store-client-data-i.patch
-Patch181: 0002-ovn-controller-Persist-the-conjunction-ids-allocated.patch
+# Bug 1886314
+Patch010: 0001-ovn-northd-Add-localnet-ports-to-Multicast_Groups-cr.patch
 
 # OpenvSwitch backports (800-) if required.
 Patch800: 0001-Revert-ovsdb-idl-Avoid-sending-redundant-conditional.patch
-
-Patch810: 0003-ovsdb-idl-Try-committing-the-pending-txn-in-ovsdb_id.patch
+Patch801: 0002-ovsdb-idl-Try-committing-the-pending-txn-in-ovsdb_id.patch
 
 # Bug 1808580
-Patch820: 0001-ovsdb-idl-Avoid-inconsistent-IDL-state-with-OVSDB_MO.patch
+Patch802: 0003-ovsdb-idl-Avoid-inconsistent-IDL-state-with-OVSDB_MO.patch
 
 # Bug 1829762
-Patch830: 0019-ovsdb-idl-Add-function-to-reset-min_index.patch
+Patch803: 0004-ovsdb-idl-Add-function-to-reset-min_index.patch
 
 # FIXME Sphinx is used to generate some manpages, unfortunately, on RHEL, it's
 # in the -optional repository and so we can't require it directly since RHV
@@ -644,11 +567,32 @@ fi
 %{_unitdir}/ovn-controller-vtep.service
 
 %changelog
-* Tue Sep 16 2020 Numan Siddique <nusiddiq@redhat.com> - 20.06.2-11
+* Fri Oct 9 2020 Dumitru Ceara <dceara@redhat.com> - 20.09.0-2
+- Backport "ovn-northd: Add localnet ports to Multicast_Groups created by IGMP_Group." (#1886314)
+
+* Tue Sep 29 2020 Numan Siddique <nusiddiq@redhat.com> - 20.09.0-1
+- Rebase to upstream v20.09.0.
+
+* Mon Sep 28 2020 Lorenzo Bianconi <lorenzo.bianconi@redhat.com> - 20.06.2-15
+- Backport "binding: Rely on qos_map for consider_localnet_lport" (#1878943)
+- Backport "binding: fix localnet QoS configuration after I-P" (#1878943)
+
+* Mon Sep 28 2020 Lorenzo Bianconi <lorenzo.bianconi@redhat.com> - 20.06.2-14
+- Backport "ovn-nbctl: add --may-exist/--if-exists options for policy routing" (#1845109)
+
+* Mon Sep 21 2020 Numan Siddique <nusiddiq@redhat.com> - 20.06.2-13
+- Backport "ovn-ctl: Handle cluster db upgrades for run_(nb/sb)_ovsdb" (#1868392)
+- Backport "northd: Add lflows to send all pkts to conntrack if LB is configured on a lswitch." (#1870359)
+- Backport "ovn-northd: Fix router policy pkt mark over flow if the value is greater than signed int." (#1878248)
+
+* Tue Sep 15 2020 Numan Siddique <nusiddiq@redhat.com> - 20.06.2-12
+- Fixed the date typo in changelog.
+
+* Tue Sep 15 2020 Numan Siddique <nusiddiq@redhat.com> - 20.06.2-11
 - Backport "ovn-controller: Persist the conjunction ids allocated for conjuctive matches." (#1858878)
 - Backport "I-P engine: Provide the option to store client data in engine ctx." (#1858878)
 
-* Mon Sep 15 2020 Numan Siddique <nusiddiq@redhat.com> - 20.06.2-10
+* Mon Sep 14 2020 Numan Siddique <nusiddiq@redhat.com> - 20.06.2-10
 - Backport "ovn-northd: Fix multiple ARP replies for SNAT entries configured on a distributed router." (#1878451)
 
 * Tue Sep 8 2020 Lorenzo Bianconi <lorenzo.bianconi@redhat.com> - 20.06.2-9
