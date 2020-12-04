@@ -1,0 +1,46 @@
+From 83a851eddce5ed189b6a145524c41ad817eb2ddf Mon Sep 17 00:00:00 2001
+From: Numan Siddique <numans@ovn.org>
+Date: Thu, 12 Nov 2020 17:27:59 +0530
+Subject: [PATCH 09/10] ovn-detrace: Add SB Load Balancer cookier handler.
+
+Acked-by: Dumitru Ceara <dceara@redhat.com>
+Acked-by: Mark Michelson <mmichels@redhat.com>
+Signed-off-by: Numan Siddique <numans@ovn.org>
+
+(cherry-picked from master commit 287605267f64daed845828d5f11b473f0cc98f33)
+---
+ utilities/ovn-detrace.in | 11 ++++++++++-
+ 1 file changed, 10 insertions(+), 1 deletion(-)
+
+diff --git a/utilities/ovn-detrace.in b/utilities/ovn-detrace.in
+index 1dd98df0a..af42b5fc4 100755
+--- a/utilities/ovn-detrace.in
++++ b/utilities/ovn-detrace.in
+@@ -328,6 +328,14 @@ class ChassisHandler(CookieHandlerByUUUID):
+     def print_record(self, chassis):
+         print_p('Chassis: %s' % (chassis_str([chassis])))
+ 
++class SBLoadBalancerHandler(CookieHandlerByUUUID):
++    def __init__(self, ovnsb_db):
++        super(SBLoadBalancerHandler, self).__init__(ovnsb_db, 'Load_Balancer')
++
++    def print_record(self, lb):
++        print_p('Load Balancer: %s protocol %s vips %s' % (
++                    lb.name, lb.protocol, lb.vips))
++
+ class OvsInterfaceHandler(CookieHandler):
+     def __init__(self, ovs_db):
+         super(OvsInterfaceHandler, self).__init__(ovs_db, 'Interface')
+@@ -452,7 +460,8 @@ def main():
+         PortBindingHandler(ovsdb_ovnsb),
+         MacBindingHandler(ovsdb_ovnsb),
+         MulticastGroupHandler(ovsdb_ovnsb),
+-        ChassisHandler(ovsdb_ovnsb)
++        ChassisHandler(ovsdb_ovnsb),
++        SBLoadBalancerHandler(ovsdb_ovnsb)
+     ]
+ 
+     regex_cookie = re.compile(r'^.*cookie 0x([0-9a-fA-F]+)')
+-- 
+2.28.0
+

@@ -60,7 +60,7 @@ Summary: Open Virtual Network support
 Group: System Environment/Daemons
 URL: http://www.openvswitch.org/
 Version: %{upstreamver}.0
-Release: 2%{?commit0:.%{date}git%{shortcommit0}}%{?dist}
+Release: 17%{?commit0:.%{date}git%{shortcommit0}}%{?dist}
 Provides: openvswitch%{pkgver}-ovn-common = %{?epoch:%{epoch}:}%{version}-%{release}
 Obsoletes: openvswitch%{pkgver}-ovn-common < 2.11.0-1
 
@@ -74,7 +74,7 @@ Source: https://github.com/ovn-org/ovn/archive/%{commit0}.tar.gz#/ovn-%{shortcom
 # Upstream version is called 20.03, not 2.13. Once we switch to using the
 # same versioning scheme for RH, we can reference %{version} here.
 # XXX Are OVN releases listed on openvswitch.org?
-Source: https://github.com/ovn-org/ovn/archive/v%{version}.tar.gz#/ovn-%{version}.tar.gz
+Source: https://www.openvswitch.org/releases/ovn-%{version}.tar.gz
 %endif
 
 
@@ -114,6 +114,84 @@ Patch001: 0001-ovn-nbctl-add-may-exist-if-exists-options-for-policy.patch
 
 # Bug 1886314
 Patch010: 0001-ovn-northd-Add-localnet-ports-to-Multicast_Groups-cr.patch
+
+# Bug 1865866
+Patch020: 0001-northd-properly-reconfigure-ipam-when-subnet-is-chan.patch
+
+# Bug 1871931
+Patch030: 0001-ofctrl.c-Fix-duplicated-flow-handling-in-I-P-while-m.patch
+Patch031: 0002-ofctrl.c-Avoid-repeatedly-linking-an-installed-flow-.patch
+Patch032: 0003-ofctrl.c-Only-merge-actions-for-conjunctive-flows.patch
+Patch033: 0004-ofctrl.c-Do-not-change-flow-ordering-when-merging-op.patch
+Patch034: 0005-ofctrl.c-Simplify-active-desired-flow-selection.patch
+Patch035: 0006-ofctrl.c-Always-log-the-most-recent-flow-changes.patch
+Patch036: 0007-ofctrl.c-Add-a-predictable-resolution-for-conflictin.patch
+
+# Bug 1826686
+Patch040: 0001-controller-IPv6-Prefix-Delegation-introduce-RENEW-RE.patch
+
+# Bug 1876990
+Patch050: 0001-northd-Use-enum-ovn_stage-for-the-table-value-in-the.patch
+Patch051: 0002-ovn-trace-Don-t-assert-for-next-stage-ingress.patch
+Patch052: 0003-actions-Add-a-new-OVN-action-reject.patch
+Patch053: 0004-ovn-northd-Optimize-logical-flow-generation-for-reje.patch
+Patch054: 0005-ovn-trace-Handle-IPv6-packets-for-tcp_reset-action.patch
+
+# Bug 1856898
+Patch060: 0001-ovn-northd-Handle-IPv6-addresses-with-prefixes-for-p.patch
+
+# Bug 1890803
+Patch070: 0001-ovn-detrace-Only-decode-br-int-OVS-interfaces.patch
+Patch071: 0002-ovn-detrace-Improve-DB-connection-error-messages.patch
+
+# Bug 1765506
+Patch080: 0001-dhcp-add-iPXE-support-to-OVN.patch
+
+# Bug 1894478
+Patch090: 0001-pinctrl-Directly-update-MAC_Bindings-created-by-self.patch
+Patch091: 0002-ovn-northd-Limit-self-originated-ARP-ND-broadcast-do.patch
+
+# Bug 1896671
+Patch100: 0001-northd-Don-t-poll-ovsdb-before-the-connection-is-ful.patch
+
+# Bug 1846018
+Patch110: 0001-Allow-VLAN-traffic-when-LS-vlan-passthru-true.patch
+
+# Bug 1888445
+Patch120: 0001-northd-Fix-lb_action-when-there-are-no-active-backen.patch
+
+# Bug 1833373
+Patch130: 0001-ovn-nbctl-ovn-sbctl-Add-convenient-names-for-more-ta.patch
+Patch131: 0002-northd-Move-functions-from-ovn-northd.c-into-ovn-uti.patch
+Patch132: 0003-tests-Introduce-new-testing-helpers.patch
+Patch133: 0004-Add-new-table-Load_Balancer-in-Southbound-database.patch
+Patch134: 0005-northd-Refactor-load-balancer-vip-parsing.patch
+Patch135: 0006-controller-Add-load-balancer-hairpin-OF-flows.patch
+Patch136: 0007-actions-Add-new-actions-chk_lb_hairpin-chk_lb_hairpi.patch
+Patch137: 0008-northd-Make-use-of-new-hairpin-actions.patch
+Patch138: 0009-ovn-detrace-Add-SB-Load-Balancer-cookier-handler.patch
+Patch139: 0010-sbctl-Add-Load-Balancer-support-for-vflows-option.patch
+
+# Bug 1899936 and memory leak fixes.
+Patch140: 0001-Provide-the-option-to-pin-ovn-controller-and-ovn-nor.patch
+Patch141: 0002-controller-Allow-pinctrl-thread-to-handle-packet-ins.patch
+Patch142: 0003-northd-Fix-leaks-of-strings-while-formatting-ecmp-fl.patch
+Patch143: 0004-test-ovn-Fix-expression-leak.patch
+Patch144: 0005-actions-Fix-leak-of-child-ports-in-fwd-group.patch
+Patch145: 0006-actions-Fix-leak-of-select-group-members.patch
+Patch146: 0007-ofctrl-Fix-leak-of-meter-mod-bands.patch
+Patch147: 0008-pinctrl-Fix-leak-of-DNS-cache-records.patch
+Patch148: 0009-ovn-controller-Fix-leak-of-pending-ct-zones.patch
+Patch149: 0010-ovn-nbctl-Fix-error-leak-on-duplicated-switch-port.patch
+Patch150: 0011-northd-Fix-leak-of-dynamic-string-for-fwd-group-port.patch
+Patch151: 0012-actions-Fix-leak-of-dynamic-string-on-fwd-group-enco.patch
+Patch152: 0013-ovn-nbctl-Fix-leak-of-IPs-while-configuring-NAT.patch
+Patch153: 0014-ovn-nbctl-Fix-IP-leak-on-router-NAT-addition-failure.patch
+Patch154: 0015-ovn-nbctl-Fix-IP-leak-on-failure-of-lr-policy-additi.patch
+Patch155: 0016-ovn-nbctl-Fix-leak-of-array-of-new-policies.patch
+
+# Bug 1900484
+Patch160: 0001-Fix-OVN-update-issue-when-ovn-controller-is-updated-.patch
 
 # OpenvSwitch backports (800-) if required.
 Patch800: 0001-Revert-ovsdb-idl-Avoid-sending-redundant-conditional.patch
@@ -567,6 +645,64 @@ fi
 %{_unitdir}/ovn-controller-vtep.service
 
 %changelog
+* Mon Nov 23 2020 Numan Siddique <nusiddiq@redhat.com> - 20.09.0-17
+- Backport "Fix OVN update issue when ovn-controller is updated first from 20.06 to 20.09. (#1900484)
+
+* Mon Nov 23 2020 Numan Siddique <nusiddiq@redhat.com> - 20.09.0-16
+- Backport "controller: Allow pinctrl thread to handle packet-ins when version mismatch with northd." (#1899936)
+- Backport memory leak fix patches.
+
+* Sat Nov 21 2020 Numan Siddique <nusiddiq@redhat.com> - 20.09.0-15
+- Backport "Provide the option to pin ovn-controller and ovn-northd to a specific version." (#1899936)
+
+* Fri Nov 20 2020 Numan Siddique <nusiddiq@redhat.com> - 20.09.0-14
+- Backport Load balancer hairpin improvement patches. (#1833373)
+
+* Thu Nov 12 2020 Lorenzo Bianconi <lorenzo.bianconi@redhat.com> - 20.09.0-13
+- Backport "northd: Fix lb_action when there are no active backends for lb health_check" (#1888445)
+
+* Wed Nov 11 2020 Ihar Hrachyshka <ihrachys@redhat.com> - 20.09.0-12
+- Backport "Allow VLAN traffic when LS:vlan-passthru=true" (#1846018)
+
+* Wed Nov 11 2020 Numan Siddique <nusiddiq@redhat.com> - 20.09.0-11
+- Backport "northd: Don't poll ovsdb before the connection is fully established" (#1896671)
+
+* Thu Nov 5 2020 Dumitru Ceara <dceara@redhat.com> - 20.09.0-10
+- Backport "pinctrl: Directly update MAC_Bindings created by self originated GARPs." (#1894478)
+- Backport "ovn-northd: Limit self originated ARP/ND broadcast domain." (#1894478)
+
+* Fri Oct 30 2020 Lorenzo Bianconi <lorenzo.bianconi@redhat.com> - 20.09.0-9
+- Backport "dhcp: add iPXE support to OVN" (#1765506)
+
+* Fri Oct 30 2020 Dumitru Ceara <dceara@redhat.com> - 20.09.0-8
+- Backport "ovn-detrace: Only decode br-int OVS interfaces." (#1890803)
+- Backport "ovn-detrace: Improve DB connection error messages." (#1890803)
+
+* Fri Oct 23 2020 Dumitru Ceara <dceara@redhat.com> - 20.09.0-7
+- Backport "ovn-northd: Handle IPv6 addresses with prefixes for port security." (#1856898)
+
+* Tue Oct 20 2020 Numan Siddique <nusiddiq@redhat.com> - 20.09.0-6
+- Backport "northd: Use 'enum ovn_stage' for the table value in the 'next' OVN action." (#1876990)
+- Backport "ovn-trace: Don't assert for next(stage=ingress,..) (#1876990)
+- Backport "actions: Add a new OVN action - reject {}." (#1876990)
+- Backport "ovn-northd: Optimize logical flow generation for reject ACLs." (#1876990)
+- Backport "ovn-trace: Handle IPv6 packets for tcp_reset action." (#1876990)
+
+* Mon Oct 19 2020 Lorenzo Bianconi <lorenzo.bianconi@redhat.com> - 20.09.0-5
+- Backport "controller: IPv6 Prefix-Delegation: introduce RENEW/REBIND msg support" (#1826686)
+
+* Mon Oct 19 2020 Dumitru Ceara <dceara@redhat.com> - 20.09.0-4
+- Backport "ofctrl.c: Fix duplicated flow handling in I-P while" (#1871931)
+- Backport "ofctrl.c: Avoid repeatedly linking an installed flow and" (#1871931)
+- Backport "ofctrl.c: Only merge actions for conjunctive flows." (#1871931)
+- Backport "ofctrl.c: Do not change flow ordering when merging" (#1871931)
+- Backport "ofctrl.c: Simplify active desired flow selection." (#1871931)
+- Backport "ofctrl.c: Always log the most recent flow changes." (#1871931)
+- Backport "ofctrl.c: Add a predictable resolution for conflicting" (#1871931)
+
+* Fri Oct 9 2020 Lorenzo Bianconi <lorenzo.bianconi@redhat.com> - 20.09.0-3
+- Backport "northd: properly reconfigure ipam when subnet is changed" (#1865866)
+
 * Fri Oct 9 2020 Dumitru Ceara <dceara@redhat.com> - 20.09.0-2
 - Backport "ovn-northd: Add localnet ports to Multicast_Groups created by IGMP_Group." (#1886314)
 
