@@ -16,7 +16,7 @@
 %define pkgver 2.13
 %define pkgname ovn%{pkgver}
 
-%define upstreamver 20.09
+%define upstreamver 20.12
 
 #%%global commit0 7886ac9ed807d6ff942edde624a3f9331da7332a
 #%%global date 20200217
@@ -60,7 +60,7 @@ Summary: Open Virtual Network support
 Group: System Environment/Daemons
 URL: http://www.openvswitch.org/
 Version: %{upstreamver}.0
-Release: 17%{?commit0:.%{date}git%{shortcommit0}}%{?dist}
+Release: 1%{?commit0:.%{date}git%{shortcommit0}}%{?dist}
 Provides: openvswitch%{pkgver}-ovn-common = %{?epoch:%{epoch}:}%{version}-%{release}
 Obsoletes: openvswitch%{pkgver}-ovn-common < 2.11.0-1
 
@@ -78,7 +78,8 @@ Source: https://www.openvswitch.org/releases/ovn-%{version}.tar.gz
 %endif
 
 
-%define ovsver %{pkgver}.0
+#%define ovsver %{pkgver}.0
+%define ovsver 2.14.90
 
 %if 0%{?commit1:1}
 Source10: https://github.com/openvswitch/ovs/archive/%{commit1}.tar.gz#/openvswitch-%{shortcommit1}.tar.gz
@@ -106,102 +107,19 @@ Source505: ppc_64-power8-linuxapp-gcc-config
 Source506: x86_64-native-linuxapp-gcc-config
 
 # ovn-patches
+# OVN backports (0 - 799)
 
-# OVN (including OVS if required) backports (0 - 399)
-
-# Bug 1845109
-Patch001: 0001-ovn-nbctl-add-may-exist-if-exists-options-for-policy.patch
-
-# Bug 1886314
-Patch010: 0001-ovn-northd-Add-localnet-ports-to-Multicast_Groups-cr.patch
-
-# Bug 1865866
-Patch020: 0001-northd-properly-reconfigure-ipam-when-subnet-is-chan.patch
-
-# Bug 1871931
-Patch030: 0001-ofctrl.c-Fix-duplicated-flow-handling-in-I-P-while-m.patch
-Patch031: 0002-ofctrl.c-Avoid-repeatedly-linking-an-installed-flow-.patch
-Patch032: 0003-ofctrl.c-Only-merge-actions-for-conjunctive-flows.patch
-Patch033: 0004-ofctrl.c-Do-not-change-flow-ordering-when-merging-op.patch
-Patch034: 0005-ofctrl.c-Simplify-active-desired-flow-selection.patch
-Patch035: 0006-ofctrl.c-Always-log-the-most-recent-flow-changes.patch
-Patch036: 0007-ofctrl.c-Add-a-predictable-resolution-for-conflictin.patch
-
-# Bug 1826686
-Patch040: 0001-controller-IPv6-Prefix-Delegation-introduce-RENEW-RE.patch
-
-# Bug 1876990
-Patch050: 0001-northd-Use-enum-ovn_stage-for-the-table-value-in-the.patch
-Patch051: 0002-ovn-trace-Don-t-assert-for-next-stage-ingress.patch
-Patch052: 0003-actions-Add-a-new-OVN-action-reject.patch
-Patch053: 0004-ovn-northd-Optimize-logical-flow-generation-for-reje.patch
-Patch054: 0005-ovn-trace-Handle-IPv6-packets-for-tcp_reset-action.patch
-
-# Bug 1856898
-Patch060: 0001-ovn-northd-Handle-IPv6-addresses-with-prefixes-for-p.patch
-
-# Bug 1890803
-Patch070: 0001-ovn-detrace-Only-decode-br-int-OVS-interfaces.patch
-Patch071: 0002-ovn-detrace-Improve-DB-connection-error-messages.patch
-
-# Bug 1765506
-Patch080: 0001-dhcp-add-iPXE-support-to-OVN.patch
-
-# Bug 1894478
-Patch090: 0001-pinctrl-Directly-update-MAC_Bindings-created-by-self.patch
-Patch091: 0002-ovn-northd-Limit-self-originated-ARP-ND-broadcast-do.patch
-
-# Bug 1896671
-Patch100: 0001-northd-Don-t-poll-ovsdb-before-the-connection-is-ful.patch
-
-# Bug 1846018
-Patch110: 0001-Allow-VLAN-traffic-when-LS-vlan-passthru-true.patch
-
-# Bug 1888445
-Patch120: 0001-northd-Fix-lb_action-when-there-are-no-active-backen.patch
-
-# Bug 1833373
-Patch130: 0001-ovn-nbctl-ovn-sbctl-Add-convenient-names-for-more-ta.patch
-Patch131: 0002-northd-Move-functions-from-ovn-northd.c-into-ovn-uti.patch
-Patch132: 0003-tests-Introduce-new-testing-helpers.patch
-Patch133: 0004-Add-new-table-Load_Balancer-in-Southbound-database.patch
-Patch134: 0005-northd-Refactor-load-balancer-vip-parsing.patch
-Patch135: 0006-controller-Add-load-balancer-hairpin-OF-flows.patch
-Patch136: 0007-actions-Add-new-actions-chk_lb_hairpin-chk_lb_hairpi.patch
-Patch137: 0008-northd-Make-use-of-new-hairpin-actions.patch
-Patch138: 0009-ovn-detrace-Add-SB-Load-Balancer-cookier-handler.patch
-Patch139: 0010-sbctl-Add-Load-Balancer-support-for-vflows-option.patch
-
-# Bug 1899936 and memory leak fixes.
-Patch140: 0001-Provide-the-option-to-pin-ovn-controller-and-ovn-nor.patch
-Patch141: 0002-controller-Allow-pinctrl-thread-to-handle-packet-ins.patch
-Patch142: 0003-northd-Fix-leaks-of-strings-while-formatting-ecmp-fl.patch
-Patch143: 0004-test-ovn-Fix-expression-leak.patch
-Patch144: 0005-actions-Fix-leak-of-child-ports-in-fwd-group.patch
-Patch145: 0006-actions-Fix-leak-of-select-group-members.patch
-Patch146: 0007-ofctrl-Fix-leak-of-meter-mod-bands.patch
-Patch147: 0008-pinctrl-Fix-leak-of-DNS-cache-records.patch
-Patch148: 0009-ovn-controller-Fix-leak-of-pending-ct-zones.patch
-Patch149: 0010-ovn-nbctl-Fix-error-leak-on-duplicated-switch-port.patch
-Patch150: 0011-northd-Fix-leak-of-dynamic-string-for-fwd-group-port.patch
-Patch151: 0012-actions-Fix-leak-of-dynamic-string-on-fwd-group-enco.patch
-Patch152: 0013-ovn-nbctl-Fix-leak-of-IPs-while-configuring-NAT.patch
-Patch153: 0014-ovn-nbctl-Fix-IP-leak-on-router-NAT-addition-failure.patch
-Patch154: 0015-ovn-nbctl-Fix-IP-leak-on-failure-of-lr-policy-additi.patch
-Patch155: 0016-ovn-nbctl-Fix-leak-of-array-of-new-policies.patch
-
-# Bug 1900484
-Patch160: 0001-Fix-OVN-update-issue-when-ovn-controller-is-updated-.patch
+# Bug 1883957
+# Bug 1881826
+Patch01: 0001-northd-add-reject-action-for-lb-with-no-backends.patch
+Patch02: 0002-nbctl-Cache-to-which-switch-or-router-particular-por.patch
+Patch03: 0003-nbctl-Use-partial-set-updates-instead-of-re-setting-.patch
+Patch04: 0004-nbctl-Remove-column-verification-for-partial-updates.patch
+Patch05: 0005-northd-Add-ECMP-support-to-router-policies.patch
+Patch06: 0006-osx-Fix-compilation-error.patch
+Patch07: 0007-tests-Make-ovn-ovn-controller-incremental-processing.patch
 
 # OpenvSwitch backports (800-) if required.
-Patch800: 0001-Revert-ovsdb-idl-Avoid-sending-redundant-conditional.patch
-Patch801: 0002-ovsdb-idl-Try-committing-the-pending-txn-in-ovsdb_id.patch
-
-# Bug 1808580
-Patch802: 0003-ovsdb-idl-Avoid-inconsistent-IDL-state-with-OVSDB_MO.patch
-
-# Bug 1829762
-Patch803: 0004-ovsdb-idl-Add-function-to-reset-min_index.patch
 
 # FIXME Sphinx is used to generate some manpages, unfortunately, on RHEL, it's
 # in the -optional repository and so we can't require it directly since RHV
@@ -645,6 +563,31 @@ fi
 %{_unitdir}/ovn-controller-vtep.service
 
 %changelog
+* Fri Dec 18 2020 Numan Siddique <nusiddiq@redhat.com> - 20.12.0-1
+- Rebase to OVN v20.12.0.
+- Re-backport patches for #1883957 and #1881826 as there are not in v20.12.0.
+- Use ovs sources from master commit - 252e1e576443("dpdk: Update to use DPDK v20.11.").
+
+* Tue Dec 15 2020 Numan Siddique <nusiddiq@redhat.com> - 20.09.0-23
+- Backport "northd: Add ECMP support to router policies." (#1881826)
+- Backport "Add missing documentation for router policy and ecmp sym reply stage." (#1881826)
+
+* Mon Dec 14 2020 Lorenzo Bianconi <lorenzo.bianconi@redhat.com> - 20.09.0-22
+- Backport "northd: add reject action for lb with no backends" (#1883957)
+
+* Tue Dec 8 2020 Lorenzo Bianconi <lorenzo.bianconi@redhat.com> - 20.09.0-21
+- Backport "northd: Fix iteration over vip backends." (#1904489)
+
+* Tue Dec 1 2020 Dumitru Ceara <dceara@redhat.com> - 20.09.0-20
+- Backport "pinctrl: Honor always_learn_from_arp_request for self created MAC_Bindings." (#1903199)
+
+* Mon Nov 30 2020 Mark Michelson <mmichels@redhat.com> - 20.09.0-19
+- Backport "Allow explicit setting of the SNAT zone on a gateway router" (#1892311)
+- Backport "Clear port binding flows when datapath CT zone changes."
+
+* Thu Nov 26 2020 Dumitru Ceara <dceara@redhat.com> - 20.09.0-18
+* Backport "pinctrl: Fix segfault seen when creating mac_binding for local GARPs." (#1901880)
+
 * Mon Nov 23 2020 Numan Siddique <nusiddiq@redhat.com> - 20.09.0-17
 - Backport "Fix OVN update issue when ovn-controller is updated first from 20.06 to 20.09. (#1900484)
 
