@@ -60,7 +60,7 @@ Summary: Open Virtual Network support
 Group: System Environment/Daemons
 URL: http://www.openvswitch.org/
 Version: %{upstreamver}.0
-Release: 1%{?commit0:.%{date}git%{shortcommit0}}%{?dist}
+Release: 17%{?commit0:.%{date}git%{shortcommit0}}%{?dist}
 Provides: openvswitch%{pkgver}-ovn-common = %{?epoch:%{epoch}:}%{version}-%{release}
 Obsoletes: openvswitch%{pkgver}-ovn-common < 2.11.0-1
 
@@ -119,6 +119,82 @@ Patch05: 0005-northd-Add-ECMP-support-to-router-policies.patch
 Patch06: 0006-osx-Fix-compilation-error.patch
 Patch07: 0007-tests-Make-ovn-ovn-controller-incremental-processing.patch
 
+# Bug 1909650
+Patch10: 0001-ovn-trace-fix-trigger_event-warning.patch
+
+# Bug 1914304
+Patch20: 0001-binding-Do-not-clear-container-lbinding-pb-when-pare.patch
+
+# Bug 1847570
+Patch30: 0001-ovn-northd-Move-lswitch-ARP-ND-Responder-to-function.patch
+Patch31: 0002-ovn-northd-Move-DHCP-Options-and-Response-to-a-funct.patch
+Patch32: 0003-ovn-northd-Move-lswitch-DNS-lookup-and-response-to-a.patch
+Patch33: 0004-ovn-northd-Move-DNS-and-DHCP-defaults-to-a-function.patch
+Patch34: 0005-ovn-northd-Move-ARP-response-for-external-ports-to-a.patch
+Patch35: 0006-ovn-northd-Move-broadcast-and-multicast-lookup-in-ls.patch
+Patch36: 0007-ovn-northd-Move-destination-handling-into-functions.patch
+Patch37: 0008-ovn-northd-split-build_lswitch_output_port_sec-into-.patch
+Patch38: 0009-ovn-northd-Move-lrouter-arp-and-nd-datapath-processi.patch
+Patch39: 0010-ovn-northd-Move-ipv4-input-to-a-function.patch
+Patch40: 0011-ovn-northd-move-NAT-Defrag-and-lb-to-a-function.patch
+Patch41: 0012-controller-introduce-BFD-tx-path-in-ovn-controller.patch
+Patch42: 0013-action-introduce-handle_bfd_msg-action.patch
+Patch43: 0014-controller-bfd-introduce-BFD-state-machine.patch
+Patch44: 0015-bfd-support-demand-mode-on-rx-side.patch
+Patch45: 0016-ovn-integrate-bfd-for-static-routes.patch
+
+# Bug 1915739
+Patch50: 0001-bfd-introduce-IPv6-support.patch
+
+# Bug 1918004
+Patch60: 0001-northd-Fix-ACL-fair-log-meters-for-Port_Group-ACLs.patch
+
+# Bug 1917533
+Patch70: 0001-binding-Fix-container-port-removal-from-local-bindin.patch
+Patch71: 0002-binding-Always-delete-child-port-bindings-first.patch
+
+# Bug 1918582
+# Bug 1919055
+Patch80: 0001-northd-Fix-duplicate-logical-port-detection.patch
+
+# Bug 1919812
+Patch90: 0001-ovn-controller-Fix-wrong-conj_id-match-flows-when-ca.patch
+
+# Bug 1917979
+Patch100: 0001-ovn-ctl-Add-support-for-ovsdb-server-disable-file-co.patch
+
+# Bug 1857106
+Patch110: 0001-controller-fix-pkt_marking-with-IP-buffering.patch
+
+# Bug 1915958
+Patch120: 0001-ovn-nbctl-add-bfd-report-to-lr-route-list-command.patch
+Patch121: 0002-ovn-nbctl-add-ecmp-ecmp-symmetric-reply-to-lr-route-.patch
+
+# Bug 1918422
+Patch130: 0001-northd-add-event-option-to-enable-controller_event-f.patch
+
+# Bug 1839102
+Patch140: 0001-ofctrl-Rename-nb_cfg-to-req_cfg.patch
+Patch141: 0002-controller-Implement-a-generic-barrier-based-on-ofct.patch
+Patch142: 0003-binding-Set-Logical_Switch_Port.up-when-all-OVS-flow.patch
+
+# Bug 1918997
+Patch150: 0001-ovn-nbctl-add-bfd-option-to-lr-route-add.patch
+
+# Bug 1926165
+Patch160: 0001-binding-Correctly-set-Port_Binding.up-for-container-.patch
+Patch161: 0002-binding-Set-Port_Binding.up-only-if-supported.patch
+Patch162: 0003-northd-Allow-backwards-compatibility-for-Logical_Swi.patch
+Patch163: 0004-tests-Fix-Port_Binding-up-test.patch
+
+# Bug 1908540
+# Bug 1917875
+Patch170: 0001-Support-configuring-Load-Balancer-hairpin-source-IP.patch
+Patch171: 0002-lflow-Use-learn-action-to-generate-LB-hairpin-reply-.patch
+
+# Bug 1927230
+Patch180: 0001-northd-Skip-matching-on-ct-flags-for-stateless-confi.patch
+
 # OpenvSwitch backports (800-) if required.
 
 # FIXME Sphinx is used to generate some manpages, unfortunately, on RHEL, it's
@@ -165,10 +241,7 @@ Requires(preun): systemd-units
 Requires(postun): systemd-units
 
 # to skip running checks, pass --without check
-# Disable Tests due to https://bugs.centos.org/view.php?id=16969, tests failing
-# as build is running on CentOS7 builder, once builders are CentOS8 based tests can
-# be re enabled.
-%bcond_with check
+%bcond_without check
 
 %description
 OVN, the Open Virtual Network, is a system to support virtual network
@@ -563,6 +636,74 @@ fi
 %{_unitdir}/ovn-controller-vtep.service
 
 %changelog
+* Wed Feb 10 2021 Mark Michelson <mmichels@redhat.com> - 20.12.0-17
+- Backport "northd: Skip matching on ct flags for stateless" (#1927230)
+
+* Tue Feb 09 2021 Dumitru Ceara <dceara@redhat.com> - 20.12.0-16
+- Backport "Support configuring Load Balancer hairpin source IP." (#1908540)
+- Backport "lflow: Use learn() action to generate LB hairpin reply flows." (#1917875)
+
+* Mon Feb 08 2021 Dumitru Ceara <dceara@redhat.com> - 20.12.0-15
+- Backport "binding: Correctly set Port_Binding.up for container/virtual ports." (#1926165)
+- Backport "binding: Set Port_Binding.up only if supported." (#1926165)
+- Backport "northd: Allow backwards compatibility for Logical_Switch_Port.up." (#1926165)
+- Backport "tests: Fix Port_Binding up test." (#1926165)
+
+* Wed Feb 03 2021 Lorenzo Bianconi <lorenzo.bianconi@redhat.com> - 20.12.0-14
+- Backport "ovn-nbctl: add --bfd option to lr-route-add" (#1918997)
+
+* Fri Jan 29 2021 Dumitru Ceara <dceara@redhat.com> - 20.12.0-13
+- Backport "ofctrl: Rename 'nb_cfg' to 'req_cfg'." (#1839102)
+- Backport "controller: Implement a generic barrier based on ofctrl cur_cfg sync." (#1839102)
+- Backport "binding: Set Logical_Switch_Port.up when all OVS flows are installed." (#1839102)
+
+* Thu Jan 28 2021 Lorenzo Bianconi <lorenzo.bianconi@redhat.com> - 20.12.0-12
+- Backport "northd: add --event option to enable controller_event for empty_lb" (#1918422)
+
+* Thu Jan 28 2021 Lorenzo Bianconi <lorenzo.bianconi@redhat.com> - 20.12.0-11
+- Backport "ovn-nbctl: add bfd report to lr-route-list command" (#1915958)
+- Backport "ovn-nbctl: add ecmp/ecmp-symmetric-reply to lr-route-list command"
+
+* Thu Jan 28 2021 Lorenzo Bianconi <lorenzo.bianconi@redhat.com> - 20.12.0-10
+- Backport "controller: fix pkt_marking with IP buffering" (#1857106)
+
+* Wed Jan 27 2021 Numan Siddique <nusiddiq@redhat.com> - 20.12.0-9
+- Backport "ovn-ctl: Add support for ovsdb-server --disable-file-column-diff." (#1917979)
+
+* Wed Jan 27 2021 Numan Siddique <nusiddiq@redhat.com> - 20.12.0-8
+- Backport "ovn-controller: Fix wrong conj_id match flows when caching is enabled." (#1919812)
+
+* Mon Jan 25 2021 Dumitru Ceara <dceara@redhat.com> - 20.12.0-7
+- Backport "northd: Fix duplicate logical port detection." (#1918582)
+
+* Wed Jan 20 2021 Dumitru Ceara <dceara@redhat.com> - 20.12.0-6
+- Backport "northd: Fix ACL fair log meters for Port_Group ACLs." (#1918004)
+- Backport "binding: Fix container port removal from local bindings." (#1917533)
+- Backport "binding: Always delete child port bindings first." (#1917533)
+
+* Wed Jan 13 2021 Lorenzo Bianconi <lorenzo.bianconi@redhat.com> - 20.12.0-5
+- Backport "bfd: introduce IPv6 support" (#1915739)
+
+* Tue Jan 12 2021 Lorenzo Bianconi <lorenzo.bianconi@redhat.com> - 20.12.0-4
+- Backport "introduce BFD support in ovn-controller" (#1847570)
+- Backport "ovn-northd: Move lswitch ARP/ND Responder to functions"
+- Backport "ovn-northd: Move DHCP Options and Response to a function"
+- Backport "ovn-northd: Move lswitch DNS lookup and response to a function"
+- Backport "ovn-northd: Move DNS and DHCP defaults to a function"
+- Backport "ovn-northd: Move ARP response for external ports to a function."
+- Backport "ovn-northd: Move broadcast and multicast lookup in lswitch to a function"
+- Backport "ovn-northd: Move destination handling into functions."
+- Backport "ovn-northd: split build_lswitch_output_port_sec into iterators"
+- Backport "ovn-northd: Move lrouter arp and nd datapath processing to a function"
+- Backport "ovn-northd: Move ipv4 input to a function"
+- Backport "ovn-northd: move NAT, Defrag and lb to a function"
+
+* Fri Jan 08 2021 Dumitru Ceara <dceara@redhat.com> - 20.12.0-3
+- Backport "binding: Do not clear container lbinding->pb when parent is deleted." (#1914304)
+
+* Fri Jan 08 2021 Lorenzo Bianconi <lorenzo.bianconi@redhat.com> - 20.12.0-2
+- Backport "ovn-trace: fix trigger_event warning" (#1909650)
+
 * Fri Dec 18 2020 Numan Siddique <nusiddiq@redhat.com> - 20.12.0-1
 - Rebase to OVN v20.12.0.
 - Re-backport patches for #1883957 and #1881826 as there are not in v20.12.0.
