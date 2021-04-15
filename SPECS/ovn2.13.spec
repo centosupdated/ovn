@@ -1,6 +1,4 @@
-# Spec file for Open Virtual Network (OVN).
-
-# Copyright (C) 2020 Red Hat, Inc.
+# Copyright (C) 2009, 2010, 2013, 2014 Nicira Networks, Inc.
 #
 # Copying and distribution of this file, with or without modification,
 # are permitted in any medium without royalty provided the copyright
@@ -9,22 +7,12 @@
 #
 # If tests have to be skipped while building, specify the '--without check'
 # option. For example:
-#     rpmbuild -bb --without check rhel/ovn-fedora.spec
-#
+# rpmbuild -bb --without check rhel/openvswitch-fedora.spec
 
 # This defines the base package name's version.
+
 %define pkgver 2.13
-%define pkgname ovn%{pkgver}
-
-%define upstreamver 20.12
-
-#%%global commit0 7886ac9ed807d6ff942edde624a3f9331da7332a
-#%%global date 20200217
-#%%global shortcommit0 %(c=%{commit0}; echo ${c:0:7})
-
-# openvswitch commit
-#%%global commit1 8ae6a5f98c3ad57d10220596054f6a0c4d6ea358
-#%%global shortcommit1 %(c=%{commit1}; echo ${c:0:7})
+%define pkgname ovn2.13
 
 # If libcap-ng isn't available and there is no need for running OVS
 # as regular user, specify the '--without libcapng'
@@ -33,12 +21,15 @@
 # Enable PIE, bz#955181
 %global _hardened_build 1
 
-# some distros (e.g: RHEL-7) don't define _rundir macro yet
+# RHEL-7 doesn't define _rundir macro yet
 # Fedora 15 onwards uses /run as _rundir
 %if 0%{!?_rundir:1}
 %define _rundir /run
 %endif
 
+# Build python2 (that provides python) and python3 subpackages on Fedora
+# Build only python3 (that provides python) subpackage on RHEL8
+# Build only python subpackage on RHEL7
 %if 0%{?rhel} > 7 || 0%{?fedora}
 # On RHEL8 Sphinx is included in buildroot
 %global external_sphinx 1
@@ -58,9 +49,9 @@
 Name: %{pkgname}
 Summary: Open Virtual Network support
 Group: System Environment/Daemons
-URL: http://www.openvswitch.org/
-Version: %{upstreamver}.0
-Release: 17%{?commit0:.%{date}git%{shortcommit0}}%{?dist}
+URL: http://www.ovn.org/
+Version: 20.12.0
+Release: 85%{?commit0:.%{date}git%{shortcommit0}}%{?dist}
 Provides: openvswitch%{pkgver}-ovn-common = %{?epoch:%{epoch}:}%{version}-%{release}
 Obsoletes: openvswitch%{pkgver}-ovn-common < 2.11.0-1
 
@@ -68,26 +59,14 @@ Obsoletes: openvswitch%{pkgver}-ovn-common < 2.11.0-1
 # lib/sflow*.[ch] files are SISSL
 License: ASL 2.0 and LGPLv2+ and SISSL
 
-%if 0%{?commit0:1}
-Source: https://github.com/ovn-org/ovn/archive/%{commit0}.tar.gz#/ovn-%{shortcommit0}.tar.gz
-%else
-# Upstream version is called 20.03, not 2.13. Once we switch to using the
-# same versioning scheme for RH, we can reference %{version} here.
-# XXX Are OVN releases listed on openvswitch.org?
-Source: https://www.openvswitch.org/releases/ovn-%{version}.tar.gz
-%endif
+# Always pull an upstream release, since this is what we rebase to.
+Source: https://github.com/ovn-org/ovn/archive/v%{version}.tar.gz#/ovn-%{version}.tar.gz
 
+%define ovscommit ac09cbfcb70ac6f443f039d5934448bd80f74493
+%define ovsshortcommit ac09cbf
 
-#%define ovsver %{pkgver}.0
-%define ovsver 2.14.90
-
-%if 0%{?commit1:1}
-Source10: https://github.com/openvswitch/ovs/archive/%{commit1}.tar.gz#/openvswitch-%{shortcommit1}.tar.gz
-%define ovsdir ovs-%{commit1}
-%else
-Source10: https://openvswitch.org/releases/openvswitch-%{ovsver}.tar.gz
-%define ovsdir openvswitch-%{ovsver}
-%endif
+Source10: https://github.com/openvswitch/ovs/archive/%{ovscommit}.tar.gz#/openvswitch-%{ovsshortcommit}.tar.gz
+%define ovsdir ovs-%{ovscommit}
 
 %define docutilsver 0.12
 %define pygmentsver 1.4
@@ -106,96 +85,7 @@ Source504: arm64-armv8a-linuxapp-gcc-config
 Source505: ppc_64-power8-linuxapp-gcc-config
 Source506: x86_64-native-linuxapp-gcc-config
 
-# ovn-patches
-# OVN backports (0 - 799)
-
-# Bug 1883957
-# Bug 1881826
-Patch01: 0001-northd-add-reject-action-for-lb-with-no-backends.patch
-Patch02: 0002-nbctl-Cache-to-which-switch-or-router-particular-por.patch
-Patch03: 0003-nbctl-Use-partial-set-updates-instead-of-re-setting-.patch
-Patch04: 0004-nbctl-Remove-column-verification-for-partial-updates.patch
-Patch05: 0005-northd-Add-ECMP-support-to-router-policies.patch
-Patch06: 0006-osx-Fix-compilation-error.patch
-Patch07: 0007-tests-Make-ovn-ovn-controller-incremental-processing.patch
-
-# Bug 1909650
-Patch10: 0001-ovn-trace-fix-trigger_event-warning.patch
-
-# Bug 1914304
-Patch20: 0001-binding-Do-not-clear-container-lbinding-pb-when-pare.patch
-
-# Bug 1847570
-Patch30: 0001-ovn-northd-Move-lswitch-ARP-ND-Responder-to-function.patch
-Patch31: 0002-ovn-northd-Move-DHCP-Options-and-Response-to-a-funct.patch
-Patch32: 0003-ovn-northd-Move-lswitch-DNS-lookup-and-response-to-a.patch
-Patch33: 0004-ovn-northd-Move-DNS-and-DHCP-defaults-to-a-function.patch
-Patch34: 0005-ovn-northd-Move-ARP-response-for-external-ports-to-a.patch
-Patch35: 0006-ovn-northd-Move-broadcast-and-multicast-lookup-in-ls.patch
-Patch36: 0007-ovn-northd-Move-destination-handling-into-functions.patch
-Patch37: 0008-ovn-northd-split-build_lswitch_output_port_sec-into-.patch
-Patch38: 0009-ovn-northd-Move-lrouter-arp-and-nd-datapath-processi.patch
-Patch39: 0010-ovn-northd-Move-ipv4-input-to-a-function.patch
-Patch40: 0011-ovn-northd-move-NAT-Defrag-and-lb-to-a-function.patch
-Patch41: 0012-controller-introduce-BFD-tx-path-in-ovn-controller.patch
-Patch42: 0013-action-introduce-handle_bfd_msg-action.patch
-Patch43: 0014-controller-bfd-introduce-BFD-state-machine.patch
-Patch44: 0015-bfd-support-demand-mode-on-rx-side.patch
-Patch45: 0016-ovn-integrate-bfd-for-static-routes.patch
-
-# Bug 1915739
-Patch50: 0001-bfd-introduce-IPv6-support.patch
-
-# Bug 1918004
-Patch60: 0001-northd-Fix-ACL-fair-log-meters-for-Port_Group-ACLs.patch
-
-# Bug 1917533
-Patch70: 0001-binding-Fix-container-port-removal-from-local-bindin.patch
-Patch71: 0002-binding-Always-delete-child-port-bindings-first.patch
-
-# Bug 1918582
-# Bug 1919055
-Patch80: 0001-northd-Fix-duplicate-logical-port-detection.patch
-
-# Bug 1919812
-Patch90: 0001-ovn-controller-Fix-wrong-conj_id-match-flows-when-ca.patch
-
-# Bug 1917979
-Patch100: 0001-ovn-ctl-Add-support-for-ovsdb-server-disable-file-co.patch
-
-# Bug 1857106
-Patch110: 0001-controller-fix-pkt_marking-with-IP-buffering.patch
-
-# Bug 1915958
-Patch120: 0001-ovn-nbctl-add-bfd-report-to-lr-route-list-command.patch
-Patch121: 0002-ovn-nbctl-add-ecmp-ecmp-symmetric-reply-to-lr-route-.patch
-
-# Bug 1918422
-Patch130: 0001-northd-add-event-option-to-enable-controller_event-f.patch
-
-# Bug 1839102
-Patch140: 0001-ofctrl-Rename-nb_cfg-to-req_cfg.patch
-Patch141: 0002-controller-Implement-a-generic-barrier-based-on-ofct.patch
-Patch142: 0003-binding-Set-Logical_Switch_Port.up-when-all-OVS-flow.patch
-
-# Bug 1918997
-Patch150: 0001-ovn-nbctl-add-bfd-option-to-lr-route-add.patch
-
-# Bug 1926165
-Patch160: 0001-binding-Correctly-set-Port_Binding.up-for-container-.patch
-Patch161: 0002-binding-Set-Port_Binding.up-only-if-supported.patch
-Patch162: 0003-northd-Allow-backwards-compatibility-for-Logical_Swi.patch
-Patch163: 0004-tests-Fix-Port_Binding-up-test.patch
-
-# Bug 1908540
-# Bug 1917875
-Patch170: 0001-Support-configuring-Load-Balancer-hairpin-source-IP.patch
-Patch171: 0002-lflow-Use-learn-action-to-generate-LB-hairpin-reply-.patch
-
-# Bug 1927230
-Patch180: 0001-northd-Skip-matching-on-ct-flags-for-stateless-confi.patch
-
-# OpenvSwitch backports (800-) if required.
+Patch:     ovn-%{version}.patch
 
 # FIXME Sphinx is used to generate some manpages, unfortunately, on RHEL, it's
 # in the -optional repository and so we can't require it directly since RHV
@@ -636,622 +526,331 @@ fi
 %{_unitdir}/ovn-controller-vtep.service
 
 %changelog
-* Wed Feb 10 2021 Mark Michelson <mmichels@redhat.com> - 20.12.0-17
-- Backport "northd: Skip matching on ct flags for stateless" (#1927230)
-
-* Tue Feb 09 2021 Dumitru Ceara <dceara@redhat.com> - 20.12.0-16
-- Backport "Support configuring Load Balancer hairpin source IP." (#1908540)
-- Backport "lflow: Use learn() action to generate LB hairpin reply flows." (#1917875)
-
-* Mon Feb 08 2021 Dumitru Ceara <dceara@redhat.com> - 20.12.0-15
-- Backport "binding: Correctly set Port_Binding.up for container/virtual ports." (#1926165)
-- Backport "binding: Set Port_Binding.up only if supported." (#1926165)
-- Backport "northd: Allow backwards compatibility for Logical_Switch_Port.up." (#1926165)
-- Backport "tests: Fix Port_Binding up test." (#1926165)
-
-* Wed Feb 03 2021 Lorenzo Bianconi <lorenzo.bianconi@redhat.com> - 20.12.0-14
-- Backport "ovn-nbctl: add --bfd option to lr-route-add" (#1918997)
-
-* Fri Jan 29 2021 Dumitru Ceara <dceara@redhat.com> - 20.12.0-13
-- Backport "ofctrl: Rename 'nb_cfg' to 'req_cfg'." (#1839102)
-- Backport "controller: Implement a generic barrier based on ofctrl cur_cfg sync." (#1839102)
-- Backport "binding: Set Logical_Switch_Port.up when all OVS flows are installed." (#1839102)
-
-* Thu Jan 28 2021 Lorenzo Bianconi <lorenzo.bianconi@redhat.com> - 20.12.0-12
-- Backport "northd: add --event option to enable controller_event for empty_lb" (#1918422)
-
-* Thu Jan 28 2021 Lorenzo Bianconi <lorenzo.bianconi@redhat.com> - 20.12.0-11
-- Backport "ovn-nbctl: add bfd report to lr-route-list command" (#1915958)
-- Backport "ovn-nbctl: add ecmp/ecmp-symmetric-reply to lr-route-list command"
-
-* Thu Jan 28 2021 Lorenzo Bianconi <lorenzo.bianconi@redhat.com> - 20.12.0-10
-- Backport "controller: fix pkt_marking with IP buffering" (#1857106)
-
-* Wed Jan 27 2021 Numan Siddique <nusiddiq@redhat.com> - 20.12.0-9
-- Backport "ovn-ctl: Add support for ovsdb-server --disable-file-column-diff." (#1917979)
-
-* Wed Jan 27 2021 Numan Siddique <nusiddiq@redhat.com> - 20.12.0-8
-- Backport "ovn-controller: Fix wrong conj_id match flows when caching is enabled." (#1919812)
-
-* Mon Jan 25 2021 Dumitru Ceara <dceara@redhat.com> - 20.12.0-7
-- Backport "northd: Fix duplicate logical port detection." (#1918582)
-
-* Wed Jan 20 2021 Dumitru Ceara <dceara@redhat.com> - 20.12.0-6
-- Backport "northd: Fix ACL fair log meters for Port_Group ACLs." (#1918004)
-- Backport "binding: Fix container port removal from local bindings." (#1917533)
-- Backport "binding: Always delete child port bindings first." (#1917533)
-
-* Wed Jan 13 2021 Lorenzo Bianconi <lorenzo.bianconi@redhat.com> - 20.12.0-5
-- Backport "bfd: introduce IPv6 support" (#1915739)
-
-* Tue Jan 12 2021 Lorenzo Bianconi <lorenzo.bianconi@redhat.com> - 20.12.0-4
-- Backport "introduce BFD support in ovn-controller" (#1847570)
-- Backport "ovn-northd: Move lswitch ARP/ND Responder to functions"
-- Backport "ovn-northd: Move DHCP Options and Response to a function"
-- Backport "ovn-northd: Move lswitch DNS lookup and response to a function"
-- Backport "ovn-northd: Move DNS and DHCP defaults to a function"
-- Backport "ovn-northd: Move ARP response for external ports to a function."
-- Backport "ovn-northd: Move broadcast and multicast lookup in lswitch to a function"
-- Backport "ovn-northd: Move destination handling into functions."
-- Backport "ovn-northd: split build_lswitch_output_port_sec into iterators"
-- Backport "ovn-northd: Move lrouter arp and nd datapath processing to a function"
-- Backport "ovn-northd: Move ipv4 input to a function"
-- Backport "ovn-northd: move NAT, Defrag and lb to a function"
-
-* Fri Jan 08 2021 Dumitru Ceara <dceara@redhat.com> - 20.12.0-3
-- Backport "binding: Do not clear container lbinding->pb when parent is deleted." (#1914304)
-
-* Fri Jan 08 2021 Lorenzo Bianconi <lorenzo.bianconi@redhat.com> - 20.12.0-2
-- Backport "ovn-trace: fix trigger_event warning" (#1909650)
-
-* Fri Dec 18 2020 Numan Siddique <nusiddiq@redhat.com> - 20.12.0-1
-- Rebase to OVN v20.12.0.
-- Re-backport patches for #1883957 and #1881826 as there are not in v20.12.0.
-- Use ovs sources from master commit - 252e1e576443("dpdk: Update to use DPDK v20.11.").
-
-* Tue Dec 15 2020 Numan Siddique <nusiddiq@redhat.com> - 20.09.0-23
-- Backport "northd: Add ECMP support to router policies." (#1881826)
-- Backport "Add missing documentation for router policy and ecmp sym reply stage." (#1881826)
-
-* Mon Dec 14 2020 Lorenzo Bianconi <lorenzo.bianconi@redhat.com> - 20.09.0-22
-- Backport "northd: add reject action for lb with no backends" (#1883957)
-
-* Tue Dec 8 2020 Lorenzo Bianconi <lorenzo.bianconi@redhat.com> - 20.09.0-21
-- Backport "northd: Fix iteration over vip backends." (#1904489)
-
-* Tue Dec 1 2020 Dumitru Ceara <dceara@redhat.com> - 20.09.0-20
-- Backport "pinctrl: Honor always_learn_from_arp_request for self created MAC_Bindings." (#1903199)
-
-* Mon Nov 30 2020 Mark Michelson <mmichels@redhat.com> - 20.09.0-19
-- Backport "Allow explicit setting of the SNAT zone on a gateway router" (#1892311)
-- Backport "Clear port binding flows when datapath CT zone changes."
-
-* Thu Nov 26 2020 Dumitru Ceara <dceara@redhat.com> - 20.09.0-18
-* Backport "pinctrl: Fix segfault seen when creating mac_binding for local GARPs." (#1901880)
-
-* Mon Nov 23 2020 Numan Siddique <nusiddiq@redhat.com> - 20.09.0-17
-- Backport "Fix OVN update issue when ovn-controller is updated first from 20.06 to 20.09. (#1900484)
-
-* Mon Nov 23 2020 Numan Siddique <nusiddiq@redhat.com> - 20.09.0-16
-- Backport "controller: Allow pinctrl thread to handle packet-ins when version mismatch with northd." (#1899936)
-- Backport memory leak fix patches.
-
-* Sat Nov 21 2020 Numan Siddique <nusiddiq@redhat.com> - 20.09.0-15
-- Backport "Provide the option to pin ovn-controller and ovn-northd to a specific version." (#1899936)
-
-* Fri Nov 20 2020 Numan Siddique <nusiddiq@redhat.com> - 20.09.0-14
-- Backport Load balancer hairpin improvement patches. (#1833373)
-
-* Thu Nov 12 2020 Lorenzo Bianconi <lorenzo.bianconi@redhat.com> - 20.09.0-13
-- Backport "northd: Fix lb_action when there are no active backends for lb health_check" (#1888445)
-
-* Wed Nov 11 2020 Ihar Hrachyshka <ihrachys@redhat.com> - 20.09.0-12
-- Backport "Allow VLAN traffic when LS:vlan-passthru=true" (#1846018)
-
-* Wed Nov 11 2020 Numan Siddique <nusiddiq@redhat.com> - 20.09.0-11
-- Backport "northd: Don't poll ovsdb before the connection is fully established" (#1896671)
-
-* Thu Nov 5 2020 Dumitru Ceara <dceara@redhat.com> - 20.09.0-10
-- Backport "pinctrl: Directly update MAC_Bindings created by self originated GARPs." (#1894478)
-- Backport "ovn-northd: Limit self originated ARP/ND broadcast domain." (#1894478)
-
-* Fri Oct 30 2020 Lorenzo Bianconi <lorenzo.bianconi@redhat.com> - 20.09.0-9
-- Backport "dhcp: add iPXE support to OVN" (#1765506)
-
-* Fri Oct 30 2020 Dumitru Ceara <dceara@redhat.com> - 20.09.0-8
-- Backport "ovn-detrace: Only decode br-int OVS interfaces." (#1890803)
-- Backport "ovn-detrace: Improve DB connection error messages." (#1890803)
-
-* Fri Oct 23 2020 Dumitru Ceara <dceara@redhat.com> - 20.09.0-7
-- Backport "ovn-northd: Handle IPv6 addresses with prefixes for port security." (#1856898)
-
-* Tue Oct 20 2020 Numan Siddique <nusiddiq@redhat.com> - 20.09.0-6
-- Backport "northd: Use 'enum ovn_stage' for the table value in the 'next' OVN action." (#1876990)
-- Backport "ovn-trace: Don't assert for next(stage=ingress,..) (#1876990)
-- Backport "actions: Add a new OVN action - reject {}." (#1876990)
-- Backport "ovn-northd: Optimize logical flow generation for reject ACLs." (#1876990)
-- Backport "ovn-trace: Handle IPv6 packets for tcp_reset action." (#1876990)
-
-* Mon Oct 19 2020 Lorenzo Bianconi <lorenzo.bianconi@redhat.com> - 20.09.0-5
-- Backport "controller: IPv6 Prefix-Delegation: introduce RENEW/REBIND msg support" (#1826686)
-
-* Mon Oct 19 2020 Dumitru Ceara <dceara@redhat.com> - 20.09.0-4
-- Backport "ofctrl.c: Fix duplicated flow handling in I-P while" (#1871931)
-- Backport "ofctrl.c: Avoid repeatedly linking an installed flow and" (#1871931)
-- Backport "ofctrl.c: Only merge actions for conjunctive flows." (#1871931)
-- Backport "ofctrl.c: Do not change flow ordering when merging" (#1871931)
-- Backport "ofctrl.c: Simplify active desired flow selection." (#1871931)
-- Backport "ofctrl.c: Always log the most recent flow changes." (#1871931)
-- Backport "ofctrl.c: Add a predictable resolution for conflicting" (#1871931)
-
-* Fri Oct 9 2020 Lorenzo Bianconi <lorenzo.bianconi@redhat.com> - 20.09.0-3
-- Backport "northd: properly reconfigure ipam when subnet is changed" (#1865866)
-
-* Fri Oct 9 2020 Dumitru Ceara <dceara@redhat.com> - 20.09.0-2
-- Backport "ovn-northd: Add localnet ports to Multicast_Groups created by IGMP_Group." (#1886314)
-
-* Tue Sep 29 2020 Numan Siddique <nusiddiq@redhat.com> - 20.09.0-1
-- Rebase to upstream v20.09.0.
-
-* Mon Sep 28 2020 Lorenzo Bianconi <lorenzo.bianconi@redhat.com> - 20.06.2-15
-- Backport "binding: Rely on qos_map for consider_localnet_lport" (#1878943)
-- Backport "binding: fix localnet QoS configuration after I-P" (#1878943)
-
-* Mon Sep 28 2020 Lorenzo Bianconi <lorenzo.bianconi@redhat.com> - 20.06.2-14
-- Backport "ovn-nbctl: add --may-exist/--if-exists options for policy routing" (#1845109)
-
-* Mon Sep 21 2020 Numan Siddique <nusiddiq@redhat.com> - 20.06.2-13
-- Backport "ovn-ctl: Handle cluster db upgrades for run_(nb/sb)_ovsdb" (#1868392)
-- Backport "northd: Add lflows to send all pkts to conntrack if LB is configured on a lswitch." (#1870359)
-- Backport "ovn-northd: Fix router policy pkt mark over flow if the value is greater than signed int." (#1878248)
-
-* Tue Sep 15 2020 Numan Siddique <nusiddiq@redhat.com> - 20.06.2-12
-- Fixed the date typo in changelog.
-
-* Tue Sep 15 2020 Numan Siddique <nusiddiq@redhat.com> - 20.06.2-11
-- Backport "ovn-controller: Persist the conjunction ids allocated for conjuctive matches." (#1858878)
-- Backport "I-P engine: Provide the option to store client data in engine ctx." (#1858878)
-
-* Mon Sep 14 2020 Numan Siddique <nusiddiq@redhat.com> - 20.06.2-10
-- Backport "ovn-northd: Fix multiple ARP replies for SNAT entries configured on a distributed router." (#1878451)
-
-* Tue Sep 8 2020 Lorenzo Bianconi <lorenzo.bianconi@redhat.com> - 20.06.2-9
-- Backport "ovn-ctl: introduce ovsdb-{n, s}b-wrapper options" (#1831558)
-
-* Tue Sep 8 2020 Lorenzo Bianconi <lorenzo.bianconi@redhat.com> - 20.06.2-8
-- Backport "Introduce DHCPDECLINE msg support to OVN DHCP server" (#1857563)
-
-* Mon Sep 7 2020 Lorenzo Bianconi <lorenzo.bianconi@redhat.com> - 20.06.2-7
-- Backport "northd: fix empty_lb_backends controller_event for IPv6" (#1875337)
-
-* Fri Sep 4 2020 Dumitru Ceara <dceara@redhat.com> - 20.06.2-6
-- Backport "chassis: Fix the way encaps are updated for a chassis record." (#1873032)
-- Backport "chassis: Fix chassis_private record updates when the system-id changes." (#1873032)
-
-* Fri Sep 4 2020 Dumitru Ceara <dceara@redhat.com> - 20.06.2-5
-- Backport "lex: Allow unmasked bits in value/mask tokens." (#1812820)
-- Backport "ovn-nbctl: Deal with nb_cfg overflows." (#1873455)
-- Backport "pinctrl: Fix incorrect warning message for multicast querier." (#1875727)
-
-* Wed Sep 2 2020 Dumitru Ceara <dceara@redhat.com> - 20.06.2-4
-- Backport "ovn-northd: Rate limit missing chassis log." (#1874745)
-
-* Mon Aug 31 2020 Dumitru Ceara <dceara@redhat.com> - 20.06.2-3
-- Backport "ovn-controller: Fix incremental processing of Port_Binding deletes." (#1871961)
-
-* Wed Aug 26 2020 Numan Siddique <nusiddiq@redhat.com> - 20.06.2-2
-- Backport "Fix ovn-controller crash when a lport of type 'virtual' is deleted." (#1872681)
-
-* Sat Aug 22 2020 Numan Siddique <nusiddiq@redhat.com> - 20.06.2-1
-- Sync the OVN sources with the upstream v20.06.2 release and reorder
-  the other patches.
-
-* Fri Aug 21 2020 Numan Siddique <nusiddiq@redhat.com> - 20.06.1-18
-- Backport "Avoid nb_cfg update notification flooding" (#1871054)
-
-* Fri Aug 21 2020 Numan Siddique <nusiddiq@redhat.com> - 20.06.1-17
-- Backport "Fix the data type for DHCP option tftp_server (66)" (#1871056)
-- Backport "Add support for DHCP domain search option (119)" (#1871056)
-
-* Thu Aug 20 2020 Numan Siddique <nusiddiq@redhat.com> - 20.06.1-16
-- Backport "ovsdb-idl: Add function to reset min_index." (#1829109)
-- Backport "Add northd and ovn-controller cluster status reset commands." (#1829109)
-- Backport "Fix compilation error when configured with --enable-sparse." (#1829109)
-
-* Wed Aug 19 2020 Numan Siddique <nusiddiq@redhat.com> - 20.06.1-15
-- Backport "northd: Fix the routing for external logical ports of bridged logical switches." (#1829762)
-
-* Tue Aug 11 2020 Numan Siddique <nusiddiq@redhat.com> - 20.06.1-14
-- Backport "ovn-northd: Add ARP responder flows for SNAT entries." (#1861294)
-
-* Mon Aug 10 2020 Numan Siddique <nusiddiq@redhat.com> - 20.06.1-13
-- Backport "ovn-northd: Don't send the pkt to conntrack if it is to be routed in egress stage." (#1836804)
-- Backport "ovn-northd: Don't send the pkt to conntrack for NAT if its not destined for LB VIP." (#1836804)
-
-* Mon Aug 10 2020 Numan Siddique <nusiddiq@redhat.com> - 20.06.1-12
-- Backport "Allow force_snat options to work for dual-stack routers." (#1823003)
-
-* Mon Aug 10 2020 Numan Siddique <nusiddiq@redhat.com> - 20.06.1-11
-- Synced with the upstream branch-20.06 commit cd31e32f028fa7a06a7faaeeace307c1086e25b4
-- This includes the flow explosion patches. (#1847537)
-
-* Fri Aug 7 2020 Dumitru Ceara <dceara@redhat.com> - 20.06.1-10
-- Backport "chassis: Propagate ovn-monitor-all external-id to Chassis:other_config." (#1866820)
-- Backport "pinctrl: Avoid flushing of non-local IGMP_Groups." (#1866820)
-
-* Thu Aug 6 2020 Mark Michelson <mmichels@redhat.com> - 20.06.1-9
-- Backport "Allow bare ct_commits when no nested actions are required."
-
-* Mon Aug 3 2020 Dumitru Ceara <dceara@redhat.com> - 20.06.1-8
-- Backport "expr.c: Fix argument type of expr_write_scope()." (#1849683)
-- Backport "ovn-detrace: Add support for multiple remotes." (#1853716)
-- Backport "ovn-detrace: Support SSL remotes." (#1853716)
-
-* Thu Jul 30 2020 Mark Michelson <mmichels@redhat.com> - 20.06.1-7
-- Backport ECMP symmetric reply patch series (#1849683)
-
-* Wed Jul 29 2020 Numan Siddique <nusiddiq@redhat.com> - 20.06.1-6
-- Backport "ovn-controller: Release lport if the ofport of the VIF is -1.". (#1861298)
-
-* Tue Jul 28 2020 Numan Siddique <nusiddiq@redhat.com> - 20.06.1-5
-- Backport "ovn-controller: Fix the missing flows when logical router port is added after its peer." (#1860053)
-- Backport "ovn-controller: Clear flows not associated with db rows in physical flow change handler." (#1861042)
-
-* Fri Jul 17 2020 Numan Siddique <nusiddiq@redhat.com> - 20.06.1-4
-- Backport "ovn-controller: Fix the missing ct zone entries for container ports." (#1858191)
-
-* Thu Jul 16 2020 Numan Siddique <nusiddiq@redhat.com> - 20.06.1-3
-- Backport "ovn-controller: Fix the missing flows with monitor-all set to True" (#1857537)
-
-* Thu Jul 9 2020 Lorenzo Bianconi <lorenzo.bianconi@redhat.com> - 20.06.1-2
-- Backport "Introduce icmp6_error action" (#1846300)
-- Backport "Introduce icmp6.frag_mtu action" (#1846300)
-- Backport "northd: introduce icmp6_error logical flows in router pipeline" (#1846300)
-
-* Thu Jul 09 2020 Numan Siddique <nusiddiq@redhat.com> - 20.06.1-1
-- Backport "Support packet metadata marking for logical router policies." (#1828933)
-- Backport "ovn-nbctl: Enhance lr-policy-add to set the options."(#1828933)
-- Backport "pinctrl: Support DHCPRELEASE and DHCPINFORM in native OVN dhcp responder." (#1801258)
-
-* Thu Jul 09 2020 Numan Siddique <nusiddiq@redhat.com> - 20.06.1-0
-- Synced the upstream v20.06.1 source.
-- This resolves the following BZs:
--    1846189
--    1850511
--    1818128
--    1805630
-
-* Wed Jul 08 2020 Numan Siddique <nusiddiq@redhat.com> - 2.13.0-39
-- Backport "ovn-northd: Fix the missing lflow issue in LS_OUT_PRE_LB." (#1849162)
-
-* Wed Jul 08 2020 Numan Siddique <nusiddiq@redhat.com> - 2.13.0-38
-- Backport "Split SB Port_Group per datapath." (#1818128)
-
-* Fri Jun 19 2020 Dumitru Ceara <dceara@redhat.com> - 2.13.0-37
-- Backport "ovsdb-idl: Avoid inconsistent IDL state with OVSDB_MONITOR_V3." (#1808580)
-
-* Thu Jun 18 2020 Numan Siddique <nusiddiq@redhat.com> - 2.13.0-36
-- Backport "northd: By pass IPv6 Router Adv and Router Solicitation packets from ACL stages." (#1848398)
-
-* Thu Jun 18 2020 Numan Siddique <nusiddiq@redhat.com> - 2.13.0-35
-- Backport "Fix ovn-controller generated packets from getting dropped for reject ACL action." (#1832176)
-- Backport "Honour router_preference for solicited RA" (#1804576)
-- Backport "ovsdb idl: Try committing the pending txn in ovsdb_idl_loop_run."
-
-* Mon Jun 08 2020 Numan Siddique <nusiddiq@redhat.com> - 2.13.0-34
-- Backport "Make the notify() calls work with IPv6 in the OCF resource-agent" (#1843512)
-
-* Fri Jun 5 2020 Lorenzo Bianconi <lorenzo.bianconi@redhat.com> - 2.13.0-33
-- Backport "ovn-northd: Remove useless flow for GW_REDIRECT" (#1836976)
-- Backport "Revert "Manage ARP process locally in a DVR scenario" (#1836976)
-- Backport "controller: fix ip buffering with static routes" (#1836976)
-- Backport "northd: manage ARP request locally for FIP traffic" (#1836976)
-
-* Tue Jun 02 2020 Mark Michelson <mmichels@redhat.com> - 2.13.0-32
-- No change. Just bumping revision to appease errata system.
-
-* Fri May 15 2020 Mark Michelson <mmichels@redhat.com> - 2.13.0-31
-- Backport "ofctrl: Split large group_mod messages up." (#1779854)
-
-* Tue May 12 2020 Numan Siddique <nusiddiq@redhat.com> - 2.13.0-30
-- Backport "ovn-northd: Fix leak of lport addresses during DHCPv6 reply handling." (#1827769)
-- Backport "ovn-northd: Fix memory leak in case of duplicate logical router port." (#1827769)
-
-* Tue May 12 2020 Numan Siddique <nusiddiq@redhat.com> - 2.13.0-29
-- Backport "pinctrl: Fix icmp6 packet corruption issue" (#1834655)
-
-* Sun May 10 2020 Numan Siddique <nusiddiq@redhat.com> - 2.13.0-28
-- Backport "controller: Use OpenFlow version 1.5" (#1825073, #1707513)
-- Backport "ovn-northd: Fix memory leak and incorrect limiting of ECMP routes."
-- Backport "Support selection fields in load balancer." (#1825073, #1707513)
-- Backport "tests: Fix occasional failures for test 85."
-
-* Wed May 06 2020 Numan Siddique <nusiddiq@redhat.com> - 2.13.0-27
-- Backport "Fix ACL reject action for UDP packets." (#1823755)
-
-* Mon May 04 2020 Lorenzo Bianconi <lorenzo.bianconi@redhat.com> - 2.13.0-26
-- Backport "0001-Disable-IPv6-prefix-reporting-if-IPv6-PD-is-disabled.patch" (#1826683)
-- Backport "0002-controller-Add-garbage-collector-for-ipv6_prefixd.patch" (#1827084)
-- Backport "0003-IPv6-PD-Disable-pd-processing-if-the-router-port-is-.patch" (#1827084)
-
-* Mon May 04 2020 Dumitru Ceara <dceara@redhat.com> - 2.13.0-25
-- Backport "ovn-northd: Clear SB records depending on stale datapaths." (#1828637)
-- Backport "ovn-northd: Fix tunnel_key allocation for SB Port_Bindings." (#1828637)
-
-* Mon May 04 2020 Lorenzo Bianconi <lorenzo.bianconi@redhat.com> - 2.13.0-24
-- Backport "IPv6 PD: time parameter checks" (#1827090)
-
-* Mon May 04 2020 Lorenzo Bianconi <lorenzo.bianconi@redhat.com> - 2.13.0-23
-- Backport "IPv6 PD: assume status to be Success if not present" (#1826623)
-
-* Wed Apr 29 2020 Lorenzo Bianconi <lorenzo.bianconi@redhat.com> - 2.13.0-22
-- Backport "Rely on unique name for ovn qos meters" (#1817606)
-
-* Tue Apr 28 2020 Dumitru Ceara <dceara@redhat.com> - 2.13.0-21
-- Backport "ovn-northd: Optimize flows for LB Hairpin traffic." (#1827403)
-
-* Mon Apr 27 2020 Numan Siddique <nusiddiq@redhat.com> - 2.13.0-20
-- Backport "Fix conntrack entry leaks because of TCP RST packets not sent to conntrack." (#1819785)
-
-* Mon Apr 27 2020 Numan Siddique <nusiddiq@redhat.com> - 2.13.0-19
-- Backport "DNS: Make DNS lookups case insensitive." (#1819069)
-- Backport "Create daemon pidfiles in ovn run dir." (#1778016)
-
-* Mon Apr 20 2020 Numan Siddique <nusiddiq@redhat.com> - 2.13.0-18
-- Backport "ovn-northd: Limit IPv6 ND NS/RA/RS to the local network." (#1825334)
-
-* Sat Apr 18 2020 Numan Siddique <nusiddiq@redhat.com> - 2.13.0-17
-- Backport "pinctrl: Handle service monitors even if the lport doesn't have IPv4 addresses set." (#1801058)
-
-* Fri Apr 17 2020 Numan Siddique <nusiddiq@redhat.com> - 2.13.0-16
-- Backport "ovn-nbctl: Create daemon control socket in ovn run dir". (#1778016)
-
-* Sun Apr 12 2020 Lorenzo Bianconi <lorenzo.bianconi@redhat.com> - 2.13.0-15
-- Backport "OVN - Support IPv6 Prefix Delegation" (#1823226)
-
-* Fri Apr 10 2020 Numan Siddique <nusiddiq@redhat.com> - 2.13.0-14
-- Backport "ovn-ctl: Provide the option to configure inactive probe from standby to active". (#1822859)
-
-* Thu Apr 09 2020 Dumitru Ceara <dceara@redhat.com> - 2.13.0-13
-- Backport "ovn-controller: Skip vport bindings done through OVS external_ids:iface-id." (#1819604)
-
-* Thu Apr 02 2020 Lorenzo Bianconi <lorenzo.bianconi@redhat.com> - 2.13.0-12
-- Backport "controller: use LLA IPv6 address as NS source address" (#1815009)
-
-* Wed Apr 01 2020 Dumitru Ceara <dceara@redhat.com> - 2.13.0-11
-- Backport "Add SCTP support to Load Balancers" (#1718372)
-- Also backport "Add external_ids column for tables in nb schema" to avoid
-  conflicts.
-
-* Wed Apr 01 2020 Dumitru Ceara <dceara@redhat.com> - 2.13.0-10
-- Backport "ovn-controller: Fix potential segfault with "virtual" port bindings." (#1819604)
-
-* Mon Mar 30 2020 Numan Siddique <nusiddiq@redhat.com> - 2.13.0-9
-- Backport "ovn-northd: Skip unsnat flows for load balancer vips in router ingress pipeline" (#1815217)
-- Backport "northd: do not insert identical lflows in S_ROUTER_IN_ARP_RESOLVE" (required for #1815217)
-
-* Mon Mar 30 2020 Dumitru Ceara <dceara@redhat.com> - 2.13.0-8
-- Backport "Revert "ovsdb-idl: Avoid sending redundant conditional monitoring updates"" (#1818754)
-
-* Tue Mar 24 2020 Dumitru Ceara <dceara@redhat.com> - 2.13.0-7
-- Backport "ovn.at: Fix ARP test that fails due to timing." (#1816616)
-
-* Tue Mar 24 2020 Dumitru Ceara <dceara@redhat.com> - 2.13.0-6
-- Backport "ovn-northd: Forward ARP requests on localnet ports." (#1816616)
-
-* Mon Mar 23 2020 Numan Siddique <nusiddiq@redhat.com> - 2.13.0-5
-- Backport "ovn-northd: Don't add arp responder flows for lports with 'unknown' address." (#1816087)
-
-* Fri Mar 13 2020 Numan Siddique <nusiddiq@redhat.com> - 2.13.0-4
-- Backport "ovn-northd: Add lflows to by pass the svc monitor packets from conntrack". (#1813046)
-
-* Tue Mar 10 2020 Numan Siddique <nusiddiq@redhat.com> - 2.13.0-3
-- Backport "Broadcast DHCPREPLY when BROADCAST flag is set" (#1812038)
-- Also backported 2 other patches to sync with 20.03 (to fix the sparse compilation issue)
-
-* Wed Mar 04 2020 Numan Siddique <nusiddiq@redhat.com> - 2.13.0-2
-- Update to use openvswitch-2.13.0.tar.gz from v2.13.0 tag.
-
-* Tue Mar 03 2020 Mark Michelson <mmichels@redhat.com> - 2.13.0-1
-- Update to upstream release of OVN 20.03.0
-
-* Tue Feb 18 2020 Open vSwitch Bot <null@redhat.com> - 2.13.0-0.20200217git7886ac9
-- Snapshot of branch-20.03 7886ac9ed807
-
-* Mon Feb 10 2020 Mark Michelson <mmichels@redhat.com> - 2.13.0-0
-* Initial repository setup using snapshot build of OVN 20.03 branch
-
-* Tue Feb 4 2020 Numan Siddique <nusiddiq@redhat.com> - 2.12.0-27
-* Backport "ovn-northd: Address scale issues with DNAT flows." (#1798173)
-
-* Thu Jan 30 2020 Numan Siddique <nusiddiq@redhat.com> - 2.12.0-26
-* Backport "[RFE] LB health check : ovn-northd: Consider load balancer active backends in router pipeline" (#1703162)
-
-* Fri Jan 24 2020 Dumitru Ceara <dceara@redhat.com> - 2.12.0-25
-* Backport "tests: Updated expected log message" (#1794671)
-
-* Thu Jan 16 2020 Mark Michelson <mmichels@redhat.com> - 2.12.0-24
-- Backport "nbctl: Log the source of duplicate IP addresses" (#1794671)
-- Backport "northd: Log all dynamic address assignments" (#1794671)
-- Backport "northd: Load config before processing nbdb contents" (#1794671)
-
-* Fri Jan 10 2020 Numan Siddique <nusiddiq@redhat.com> - 2.12.0-23
-- Backport "ovn-controller: Don't monitor connection table columns"
-- Backport "Restrict ARP/IPv6 ND replies for LB VIP only on chassis redirect port" (#1788456)
-
-* Thu Jan 09 2020 Lorenzo Bianconi <lorenzo.bianconi@redhat.com> - 2.12.0-22
-- Backport "pinctrl.c: Fix maybe-uninitialized warnings with old GCC versions" (#1789476)
-- Backport "DNSSL: copy dnssl string in order to avoid truncated value" (#1789476)
-- Backport "RA Route Info Option: copy route info string in order to avoid truncated value" (#1789476)
-
-* Thu Jan 02 2020 Dumitru Ceara <dceara@redhat.com> - 2.12.0-21
-- Backport "ovn-controller: Run I-P engine even when no SB txn is available." (#1787360)
-
-* Thu Jan 02 2020 Dumitru Ceara <dceara@redhat.com> - 2.12.0-20
-- Backport "ovn-controller: Refactor I-P engine_run() tracking." (#1787318)
-- Backport "ovn-controller: Add per node states to I-P engine." (#1787318)
-- Backport "ovn-controller: Add separate I-P engine node for processing ct-zones." (#1787318)
-- Backport "ovn-controller.c: Fix memory leak of local_datapath->ports."
-- Backport "ovn-controller: Fix use of dangling pointers in I-P runtime_data." (#1787318)
-
-* Thu Dec 05 2019 Numan Siddique <nusiddiq@redhat.com> - 2.12.0-19
-- Backport "[RFE] Support for load balancing health checks in OVN" (#1703162)
-- Backport "Stateless NAT support (backported due to conflicts)"
-
-* Tue Dec 03 2019 Lorenzo Bianconi <lorenzo.bianconi@redhat.com> - 2.12.0-18
-- Backport "Add support to Default Router Preference (PRF) - RFC4191" (#1769849)
-- Backport "Add support for Route Info Option in RA - RFC4191"
-
-* Tue Dec 3 2019 Dumitru Ceara <dceara@redhat.com> - 2.12.0-17
-- Backport "ovn-controller: Consider non-virtual ports first when updating bindings." (#1779110)
-- Backport "ovn-controller: Add missing port group lflow references." (#1779115)
-- Backport "ovn-controller: Add command to trigger an I-P full recompute." (#1779121)
-
-* Tue Nov 26 2019 Dumitru Ceara <dceara@redhat.com> - 2.12.0-16
-- Backport "ovn-northd: Fix get_router_load_balancer_ips() for mixed address families."
-- Backport "ovn-northd: Limit ARP/ND broadcast domain whenever possible." (#1776712)
-- Backport "ovn-northd: Avoid empty address list when limiting ARP/ND broadcast." (#1776712)
-
-* Wed Nov 20 2019 Numan Siddique <nusiddiq@redhat.com> - 2.12.0-15
-- Backport "Skip IPv6 NS packets in router egress SNAT pipeline" (#1773605)
-- Backport "northd: Match IPv4 or IPv6 for MAC resolution"
-
-* Tue Nov 19 2019 Dumitru Ceara <dceara@redhat.com> - 2.12.0-14
-- Backport "Fix virtual port binding when the parents are scheduled in the same chassis" (#1762341)
-
-* Mon Nov 18 2019 Lorenzo Bianconi <lorenzo.bianconi@redhat.com> - 2.12.0-13
-- Backport "Add DNSSL support to OVN" (#1764718)
-
-* Mon Nov 18 2019 Lorenzo Bianconi <lorenzo.bianconi@redhat.com> - 2.12.0-12
-- Backport "Add RDNSS support to OVN" (#1699332)
-
-* Fri Nov 15 2019 Mark Michelson <mmichels@redhat.com> - 2.12.0-11
-- Update user of logrotate file to be "openvswitch"
-
-* Fri Nov 15 2019 Mark Michelson <mmichels@redhat.com> - 2.12.0-10
-- Update verification of sysconfig and logrotate files
-
-* Wed Nov 13 2019 Numan Siddique <nusiddiq@redhat.com> - 2.12.0-9
-- Backport "Support IPv6 NAT" (#1768347)
-- Backport "Add IPv6 load balancer tests in OVN" (#1768477)
-
-* Mon Nov 11 2019 Dumitru Ceara <dceara@redhat.com> - 2.12.0-8
-- Backport "lflow.c: Fix memory leak of lflow_ref_list_node->ref_name." (#1770953)
-
-* Fri Nov 8 2019  Numan Siddique <nusiddiq@redhat.com> - 2.12.0-7
-- Backport: "ovn-ctl related changes" (#1770127)
-
-* Fri Nov 8 2019  Numan Siddique <nusiddiq@redhat.com> - 2.12.0-6
-- Backport: "Fix ha chassis failover issues for stale ha chassis entries" (#1762777)
-- Backport: "ovn-northd: Validate dnat_and_snat external_mac/logical_ip. (#1769709)
-
-* Fri Nov 8 2019  Numan Siddique <nusiddiq@redhat.com> - 2.12.0-5
-- Backport: "ovndb-servers.ocf: Change from 'openvswitch' to 'ovn' in OVN_CTL_DEFAULT var" (#1770127)
-
-* Sun Nov 3 2019 Mark Michelson <mmichels@redhat.com> - 2.12.0-4
-- Backport "Revert conjunctive match removal patches" (#1764032)
-- Backport "Combine conjunctions with identical matches into one" (#1764032)
-
-* Wed Oct 16 2019  Dumitru Ceara <dceara@redhat.com> - 2.12.0-3
-- Backport: "ovn-northd: Fix IP multicast flooding to mrouter." (#1757714)
-
-* Sun Oct 13 2019  Numan Siddique <nusiddiq@redhat.com> - 2.12.0-2
-- Backport: "ovn-ctl: Create etcdir when starting ovsdb servers" (#1761182)
-
-* Thu Oct 10 2019  Numan Siddique <nusiddiq@redhat.com> - 2.12.0-1
-- Update to OVN master from new repo with the commit 79308138891ae04a02a07068501696ef78157912
-- This will be the base for OVN 2.12.
-
-* Mon Aug 05 2019  Numan Siddique <nusiddiq@redhat.com> - 2.12.0-0.20190804git38a85a0
-- Snapshot build of ovn2.12 38a85a041dd8
-
-* Mon Aug 05 2019  Numan Siddique <nusiddiq@redhat.com> - 2.11.0-27
-- Backport ovn-northd pause/resume support (#1720728)
-
-* Wed Jul 17 2019  Lorenzo Bianconi <lorenzo.bianconi@redhat.com> - 2.11.0-26
-- Backport ovn uindling support (#1730759)
-
-* Wed Jul 17 2019  Numan Siddique <nusiddiq@redhat.com> - 2.11.0-25
-- Backport related to GARP handling for router ips (#1561880)
-
-* Tue Jul 9 2019 Lorenzo Bianconi <lorenzo.bianconi@redhat.com> - 2.11.0-24
-- Backport related to ip buffering with gw router port issue (#1728318)
-
-* Mon Jul 1 2019 Lorenzo Bianconi <lorenzo.bianconi@redhat.com> - 2.11.0-23
-- Backport "OVN: add the possibility to specify tunnel dst port" (#1720371)
-
-* Mon Jun 24 2019 Dumitru Ceara <dceara@redhat.com> - 2.11.0-22
-- Backport "ovn-controller: Fix parsing of OVN tunnel IDs" (#1708131)
-
-* Mon Jun 24 2019 Numan Siddique <nusiddiq@redhat.com> - 2.11.0-21
-- Backport "ovn-nbctl.8.xml: Fix typo." (#1720194)
-
-* Mon Jun 17 2019 Numan Siddique <nusiddiq@redhat.com> - 2.11.0-20
-- Backport "ovn: Add support for DHCP option 15 - domain name" (#1721012)
-
-* Thu Jun 06 2019 Timothy Redaelli <tredaelli@redhat.com> - 2.11.0-19
-- Avoid collisions during installation of sources in debuginfo package (#1717933)
-
-* Mon May 27 2019 Dumitru Ceara <dceara@redhat.com> - 2.11.0-18
-- Backport "ovn: Properly set the index for chassis lookup" (#1698462)
-
-* Tue May 14 2019 Dumitru Ceara <dceara@redhat.com> - 2.11.0-17
-- Backport "stopwatch: Free stopwatch packets after processing" (#1698462)
-
-* Fri Apr 26 2019 Numan Siddique <nusiddiq@redhat.com> - 2.11.0-16
-- Fix the ovn-northd sync issue with HA_Chassis group (#1666673)
-
-* Wed Apr 24 2019 Numan Siddique <nusiddiq@redhat.com> - 2.11.0-15
-- Backport "RFE: Limit Geneve to within Transport Zones" (#1702550)
-
-* Wed Apr 24 2019 Numan Siddique <nusiddiq@redhat.com> - 2.11.0-14
-- Backport "RFE: [OVN] Fragmentation support" (#1702331)
-
-* Sat Apr 20 2019 Numan Siddique <nusiddiq@redhat.com> - 2.11.0-13
-- Backport "RFE: OVN - Support Logical ports of type external" (#1666673)
-
-* Thu Apr 18 2019 Lorenzo Bianconi <lorenzo.bianconi@redhat.com> - 2.11.0-12
-- Backport "OVN: fix DVR Floating IP support" (#1701183)
-
-* Wed Apr 17 2019 Timothy Redaelli <tredaelli@redhat.com> - 2.11.0-11
-- Add 'Obsoletes' to the old OVN openvswitch2.11 sub-packages to allow to upgrade from FDP.A
-
-* Wed Apr 17 2019 Lorenzo Bianconi <lorenzo.bianconi@redhat.com> - 2.11.0-10
-- Backport "OVN: add the possibility to configure a static IPv4/IPv6 address and dynamic MAC"
-
-* Tue Apr 16 2019 Timothy Redaelli <tredaelli@redhat.com> - 2.11.0-9
-- Remove 'Obsoletes' lines like on openvswitch2.11 package
-
-* Tue Apr 16 2019 Numan Siddique <nusiddiq@redhat.com> - 2.11.0-8
-- Fix the 'Provides' to include '%pkgver'
-
-* Tue Mar 26 2019 Numan Siddique <nusiddiq@redhat.com> - 2.11.0-7
-- Backport Fixes for #1677616 (pinctrl thread) and fixes related to IPv6 RA."
-
-* Tue Mar 19 2019 Numan Siddique <nusiddiq@redhat.com> - 2.11.0-6
-- Removed ovn-common package and moved all the related files to main 'ovn' package.
-
-* Tue Mar 19 2019 Timothy Redaelli <tredaelli@redhat.com> - 2.11.0-5
-- Disable ovn-docker subpackage by default
-
-* Thu Mar 07 2019 Mark Michelson <mmichels@redhat.com> - 2.11.0-4
-- Backport "OVN: Add port addresses to IPAM after all ports are joined."
-
-* Sat Mar 02 2019 Numan Siddique <nusiddiq@redhat.com> - 2.11.0-3
-- Backport "ovn-controller: Provide the option to set the datapath-type of br-int" (#1684796)
-
-* Fri Mar 01 2019 Timothy Redaelli <tredaelli@redhat.com> - 2.11.0-2
-- Backport "rhel: Use PIDFile on forking systemd service files" (#1684477)
-
-* Thu Feb 28 2019 Numan Siddique <nusiddiq@redhat.com> - 2.11.0-1
-- Update to official 2.11 release
-
-* Wed Jan 23 2019 Numan Siddique <nusiddiq@redhat.com> - 2.11.0-0.20190117git4e4f80e
-- Update to OVS 2.11 branch
-
-* Thu Jan 17 2019 Numan Siddique <nusiddiq@redhat.com> - 2.11.0-0.20190117gitab66223
-- Update to a snapshot of OVS 2.11 from master
-
-* Thu Dec 20 2018 Numan Siddique <nusiddiq@redhat.com>
-- OVS/OVN split.
+* Tue Mar 16 2021 Mark Michelson <mmichels@redhat.com> - 20.12.0-85
+- ovs: Bump submodule version to latest ovsdb-cs changes.
+  [a79aa8ecc00450ab9c672dbe8add9a8a231186ab]
+
+* Tue Mar 16 2021 Mark Michelson <mmichels@redhat.com> - 20.12.0-84
+- Add missing patch release number on the end of OVN versions.
+  [49444fe569740deb10be87418ab4f9ed1d0d5b4e]
+
+* Fri Mar 12 2021 Numan Siddique <nusiddiq@redhat.com> - 20.12.0-83
+- northd: Fix ha_chassis_group txn error for external ports. (#1927369)
+  [f3e58ca5a997ab7fad0c44c0c5968e4ee53f85d5]
+
+* Wed Mar 10 2021 Gerrit Code Review <gerrit2@gerrit.host.prod.eng.bos.redhat.com> - 20.12.0-82
+- Merge "Add distgit syncing features." into ovn2.13
+  [fdc3e0c5b51295a3c66b469476878128bc013280]
+
+* Sat Mar 06 2021 Numan Siddique <nusiddiq@redhat.com> - 20.12.0-81
+- binding: Fix potential NULL dereference of lbinding.
+  [de6cb3a9f2d8b323d759ab70a81acac2f73d2d77]
+
+* Sat Mar 06 2021 Numan Siddique <nusiddiq@redhat.com> - 20.12.0-80
+- northd: Fix the missing force_snat_for_lb flows when router_ip is configured.
+  [ec4f7228c1b828974ec2909bd108af6a94c3ebc9]
+
+* Thu Feb 25 2021 Dumitru Ceara <dceara@redhat.com> - 20.12.0-79
+- northd: Avoid matching on ct.dnat flags for load balancers.
+  [2baa1b74fb8e93e158d4800d9e42e24b70b3970a]
+
+* Thu Feb 25 2021 Dumitru Ceara <dceara@redhat.com> - 20.12.0-78
+- lflow: Avoid matching on conntrack original tuple if possible.
+  [35a6507db36c23724bc319d56dc6b05dd6d60a99]
+
+* Thu Feb 25 2021 Dumitru Ceara <dceara@redhat.com> - 20.12.0-77
+- Properly handle hairpin traffic for VIPs with shared backends. (#1931599)
+  [811c575effb27cbc416986fafd2e8c815daa4ac6]
+
+* Thu Feb 25 2021 Dumitru Ceara <dceara@redhat.com> - 20.12.0-76
+- mac-learn: Fix build due to missing newline at EOF.
+  [492f5b3ce7c76af4197ded8540913ea52d272136]
+
+* Thu Feb 25 2021 Dumitru Ceara <dceara@redhat.com> - 20.12.0-75
+- northd: Cleanup stale FDB entries.
+  [33fe76837b1da9f8f9f1306a78b74d72a5449537]
+
+* Thu Feb 25 2021 Dumitru Ceara <dceara@redhat.com> - 20.12.0-74
+- Fix the failing test case - ovn -- ACL skip hints for stateless config.
+  [f69f2d79d50efce77831f04464b47a3a58cbc3f4]
+
+* Thu Feb 25 2021 Dumitru Ceara <dceara@redhat.com> - 20.12.0-73
+- northd: MAC learning: Add logical flows for fdb.
+  [da4e67e3ebaf75701f7018f893d2b3285a5da394]
+
+* Thu Feb 25 2021 Dumitru Ceara <dceara@redhat.com> - 20.12.0-72
+- controller: MAC learning: Add OF rules for the FDB entries.
+  [54ae01ced6d791f87fd9ca8ef6a8d6680ce7373f]
+
+* Thu Feb 25 2021 Dumitru Ceara <dceara@redhat.com> - 20.12.0-71
+- MAC learning: Add new actions - put_fdb, get_fdb and lookup_fdb.
+  [cfa19b0905752503056e1e8e4246a629da1d8fbd]
+
+* Thu Feb 25 2021 Dumitru Ceara <dceara@redhat.com> - 20.12.0-70
+- MAC learning: Add a new FDB table in southbound db.
+  [853c8bfd101109fce7b7422486ddaff4e2e6aa03]
+
+* Thu Feb 25 2021 Dumitru Ceara <dceara@redhat.com> - 20.12.0-69
+- controller: Split mac learning code to a separate file.
+  [1feebd8577989a0c01bc27d4ee5a8b9eb323ac47]
+
+* Thu Feb 25 2021 Dumitru Ceara <dceara@redhat.com> - 20.12.0-68
+- Add sctp_abort logical flow action.
+  [180afce292e2c46966ba56cce128f5b3842133c5]
+
+* Thu Feb 25 2021 Dumitru Ceara <dceara@redhat.com> - 20.12.0-67
+- Implement SCTP-specific reject() action.
+  [35afc86abf71ae557acf2fb7030ca8eedf214449]
+
+* Thu Feb 25 2021 Dumitru Ceara <dceara@redhat.com> - 20.12.0-66
+- tests: Improve debuggability of tests.
+  [5fdd36b0afc25a20bde632278878bbfa7fcbc7ce]
+
+* Thu Feb 25 2021 Dumitru Ceara <dceara@redhat.com> - 20.12.0-65
+- tests: Add more checking to "3 HVs, 1 LS, 3 lports/HV" test.
+  [19f0bbfbb4f3b5c0a382154c60b6a53f43cff7a6]
+
+* Thu Feb 25 2021 Dumitru Ceara <dceara@redhat.com> - 20.12.0-64
+- tests: Eliminate most "sleep" calls.
+  [1883c14bb0eb136f2339196218e5c107cf0f79aa]
+
+* Tue Feb 23 2021 Numan Siddique <nusiddiq@redhat.com> - 20.12.0-63
+- ofctrl: Fix the assert seen when flood removing flows with conj actions. (#1929978)
+  [16476ae504d692ec0a7440c27037d155a3f76445]
+
+* Mon Feb 22 2021 Numan Siddique <nusiddiq@redhat.com> - 20.12.0-62
+- ofctrl: Do not link a desired flow twice.
+  [d17a9c36dfa71b04ebea82e4720279b35d42677f]
+
+* Mon Feb 22 2021 Numan Siddique <nusiddiq@redhat.com> - 20.12.0-61
+- binding: Fix potential crash when binding_seqno_run is skipped. (#1930030)
+  [dae3f159a10a3499ef001fddd52e6cd1949927be]
+
+* Mon Feb 22 2021 Numan Siddique <nusiddiq@redhat.com> - 20.12.0-60
+- northd: Provide the Gateway router option 'lb_force_snat_ip' to take router port ips.
+  [e6a52543078d2d618b72151608b9c61326debe05]
+
+* Wed Feb 17 2021 Gerrit Code Review <gerrit2@gerrit.host.prod.eng.bos.redhat.com> - 20.12.0-59
+- Merge "Fix submodule build when using build directory." into ovn2.13
+  [70de1e7f6d98dc45ceb40f5d91627767e3776ae2]
+
+* Wed Feb 17 2021 Gerrit Code Review <gerrit2@gerrit.host.prod.eng.bos.redhat.com> - 20.12.0-58
+- Merge "Add ovs submodule." into ovn2.13
+  [ae816ae0378675ea180879548e41f397ffe61c23]
+
+* Wed Feb 17 2021 Numan Siddique <nusiddiq@redhat.com> - 20.12.0-57
+- ofctrl: Fix the assert seen when flood removing flows. (#1928012)
+  [6cce5c6380d33d8ae0795c10737d637f29680e32]
+
+* Tue Feb 16 2021 Gerrit Code Review <gerrit2@gerrit.host.prod.eng.bos.redhat.com> - 20.12.0-56
+- Merge "Makefile.am: Fix broken distribution and echo -n checks." into ovn2.13
+  [bd7708136650c8f2abb6c5ac005b3141406ec1b5]
+
+* Sat Feb 13 2021 Numan Siddique <nusiddiq@redhat.com> - 20.12.0-55
+- controller: Fix toggling ct zone ids. (#1903210)
+  [48dfb211ef1ecbcee39df4647d905a924b95fcb3]
+
+* Thu Feb 11 2021 Lorenzo Bianconi <lorenzo.bianconi@redhat.com> - 20.12.0-54
+- ovn-nbctl: do not allow duplicated ECMP routes
+  [1a7f0f5bd5c23ff5d2583631288001f9bd1e5763]
+
+* Wed Feb 10 2021 Mark Michelson <mmichels@redhat.com> - 20.12.0-53
+- northd: Skip matching on ct flags for stateless configurations. (#1927211)
+  [e58c182eaffa79cfdee407bf06531007bf1e3c63]
+
+* Tue Feb 09 2021 Dumitru Ceara <dceara@redhat.com> - 20.12.0-52
+- lflow: Use learn() action to generate LB hairpin reply flows.
+  [0ea619c80146bffd4fef7ac1a8a2aa07f9003eb0]
+
+* Tue Feb 09 2021 Dumitru Ceara <dceara@redhat.com> - 20.12.0-51
+- Support configuring Load Balancer hairpin source IP.
+  [8788ac191a4e0689f0287695c181fe1a781b0d31]
+
+* Mon Feb 08 2021 Dumitru Ceara <dceara@redhat.com> - 20.12.0-50
+- tests: Fix Port_Binding up test.
+  [4e143c1e58b18adf6914ec783ee4503a63dbf3a8]
+
+* Mon Feb 08 2021 Dumitru Ceara <dceara@redhat.com> - 20.12.0-49
+- northd: Allow backwards compatibility for Logical_Switch_Port.up.
+  [07b0f0468faeeb1e149dcc3e4926a54cbb9bb367]
+
+* Mon Feb 08 2021 Dumitru Ceara <dceara@redhat.com> - 20.12.0-48
+- binding: Set Port_Binding.up only if supported.
+  [3de7959b9018f53abd06320bc7f1a43ec216db7e]
+
+* Mon Feb 08 2021 Dumitru Ceara <dceara@redhat.com> - 20.12.0-47
+- binding: Correctly set Port_Binding.up for container/virtual ports.
+  [36a57e7a388277d1e45f0cadd8e2601490a76b2d]
+
+* Thu Feb 04 2021 Numan Siddique <nusiddiq@redhat.com> - 20.12.0-46
+- Change the gitreview branch to ovn2.13
+  [e7d6708ff347a7e02b16b7205b92d052e5681a37]
+
+* Wed Feb 03 2021 Lorenzo Bianconi <lorenzo.bianconi@redhat.com> - 20.12.0-45
+- ovn-nbctl: add --bfd option to lr-route-add
+  [97b58dde0f92fc83165a6db816456073f5ddf727]
+
+* Fri Jan 29 2021 Dumitru Ceara <dceara@redhat.com> - 20.12.0-44
+- binding: Set Logical_Switch_Port.up when all OVS flows are installed.
+  [3719a1add73b860c50d85fad0b270c1b69fb9147]
+
+* Fri Jan 29 2021 Dumitru Ceara <dceara@redhat.com> - 20.12.0-43
+- controller: Implement a generic barrier based on ofctrl cur_cfg sync.
+  [2bafeec1b98cfa813fa75dfafa74fdacae8e32c4]
+
+* Fri Jan 29 2021 Dumitru Ceara <dceara@redhat.com> - 20.12.0-42
+- ofctrl: Rename 'nb_cfg' to 'req_cfg'.
+  [c6f4b3a47571d87149b86c999b78509185da7647]
+
+* Thu Jan 28 2021 Lorenzo Bianconi <lorenzo.bianconi@redhat.com> - 20.12.0-41
+- northd: add --event option to enable controller_event for empty_lb
+  [8bcee6092b931caa936ee8ac715cf6ec89d3f18d]
+
+* Thu Jan 28 2021 Lorenzo Bianconi <lorenzo.bianconi@redhat.com> - 20.12.0-40
+- ovn-nbctl: add ecmp/ecmp-symmetric-reply to lr-route-list command
+  [5e1bb597df512510dc82ce47f9b65a02e2fb5c0b]
+
+* Thu Jan 28 2021 Lorenzo Bianconi <lorenzo.bianconi@redhat.com> - 20.12.0-39
+- ovn-nbctl: add bfd report to lr-route-list command
+  [8770192b3b4732e02679f723ea5903a515c6bd8a]
+
+* Thu Jan 28 2021 Lorenzo Bianconi <lorenzo.bianconi@redhat.com> - 20.12.0-38
+- controller: fix pkt_marking with IP buffering
+  [5b75b36198b1cdf66aa0bee5a0a73f1e591af1b2]
+
+* Wed Jan 27 2021 Numan Siddique <nusiddiq@redhat.com> - 20.12.0-37
+- ovn-ctl: Add support for ovsdb-server --disable-file-column-diff.
+  [15eefe928ea2a51c7ad03356821f0665ca6abb6d]
+
+* Wed Jan 27 2021 Numan Siddique <nusiddiq@redhat.com> - 20.12.0-36
+- ovn-controller: Fix wrong conj_id match flows when caching is enabled.
+  [11f75ad5bef3d2f6a9d72a8b27468fc3ccfc3d7e]
+
+* Mon Jan 25 2021 Dumitru Ceara <dceara@redhat.com> - 20.12.0-35
+- northd: Fix duplicate logical port detection. (#1918582)
+  [46a4e3bb3a6d01c96721761a0e03d093583ab1cc]
+
+* Wed Jan 20 2021 Dumitru Ceara <dceara@redhat.com> - 20.12.0-34
+- binding: Always delete child port bindings first.
+  [47afa0664d6a41d0a75a65f0ba927974d957cb62]
+
+* Wed Jan 20 2021 Dumitru Ceara <dceara@redhat.com> - 20.12.0-33
+- binding: Fix container port removal from local bindings.
+  [44955fb2395677c9d9bb1afa3985b24317c84431]
+
+* Wed Jan 20 2021 Dumitru Ceara <dceara@redhat.com> - 20.12.0-32
+- northd: Fix ACL fair log meters for Port_Group ACLs.
+  [d2b69af321ad8064d42aad2fd3d15857334e2d63]
+
+* Wed Jan 20 2021 Numan Siddique <nusiddiq@redhat.com> - 20.12.0-31
+- Change the default gerrit branch to ovn2.13-20.12.
+  [4bc45f3897cfdcdc48c354bf69016350d36f9ed9]
+
+* Wed Jan 13 2021 Lorenzo Bianconi <lorenzo.bianconi@redhat.com> - 20.12.0-30
+- bfd: introduce IPv6 support
+  [9f42e93b6a25bff87074156586505a6e8968f8cb]
+
+* Tue Jan 12 2021 Lorenzo Bianconi <lorenzo.bianconi@redhat.com> - 20.12.0-29
+- ovn: integrate bfd for static routes.
+  [986137dc1d4dc6905a7c5ab5e279856260966e12]
+
+* Tue Jan 12 2021 Lorenzo Bianconi <lorenzo.bianconi@redhat.com> - 20.12.0-28
+- bfd: support demand mode on rx side.
+  [a3a3062985cadc2f2193b10ccb3404d587028c61]
+
+* Tue Jan 12 2021 Lorenzo Bianconi <lorenzo.bianconi@redhat.com> - 20.12.0-27
+- controller: bfd: introduce BFD state machine.
+  [e75d53c69261a0b104c75d8f6f7dc7175a690833]
+
+* Tue Jan 12 2021 Lorenzo Bianconi <lorenzo.bianconi@redhat.com> - 20.12.0-26
+- action: introduce handle_bfd_msg() action.
+  [2d71cf47fdb194287719a97ee81dbb0dd9fab9d8]
+
+* Tue Jan 12 2021 Lorenzo Bianconi <lorenzo.bianconi@redhat.com> - 20.12.0-25
+- controller: introduce BFD tx path in ovn-controller.
+  [2473b80f778654f0204d1cf4671e543cb6467d5f]
+
+* Tue Jan 12 2021 Lorenzo Bianconi <lorenzo.bianconi@redhat.com> - 20.12.0-24
+- ovn-northd: move NAT, Defrag and lb to a function.
+  [7699c1043a3fec9eb215fc430202ca01846c505e]
+
+* Tue Jan 12 2021 Lorenzo Bianconi <lorenzo.bianconi@redhat.com> - 20.12.0-23
+- ovn-northd: Move ipv4 input to a function.
+  [761f760a42d97184c870e892d299587e657a2c52]
+
+* Tue Jan 12 2021 Lorenzo Bianconi <lorenzo.bianconi@redhat.com> - 20.12.0-22
+- ovn-northd: Move lrouter arp and nd datapath processing to a function.
+  [34c2afc7d49f735e825e0d01bf1b2b64bb277f76]
+
+* Tue Jan 12 2021 Lorenzo Bianconi <lorenzo.bianconi@redhat.com> - 20.12.0-21
+- ovn-northd: split build_lswitch_output_port_sec into iterators.
+  [a6b4b14ac1b6523f85fb13a7f259d9698a70444f]
+
+* Tue Jan 12 2021 Lorenzo Bianconi <lorenzo.bianconi@redhat.com> - 20.12.0-20
+- ovn-northd: Move destination handling into functions.
+  [137b049777cfc301eadba8a2c3b55764bde6f451]
+
+* Tue Jan 12 2021 Lorenzo Bianconi <lorenzo.bianconi@redhat.com> - 20.12.0-19
+- ovn-northd: Move broadcast and multicast lookup in lswitch to a function.
+  [9e60b5574786c0ef8f6403ac61567553c1a7717f]
+
+* Tue Jan 12 2021 Lorenzo Bianconi <lorenzo.bianconi@redhat.com> - 20.12.0-18
+- ovn-northd: Move ARP response for external ports to a function.
+  [d63444b7fcdcc2c68b7af94090410bc3e40e574b]
+
+* Tue Jan 12 2021 Lorenzo Bianconi <lorenzo.bianconi@redhat.com> - 20.12.0-17
+- ovn-northd: Move DNS and DHCP defaults to a function.
+  [502d52712bca01f237aa15e5853bc3090e6034e5]
+
+* Tue Jan 12 2021 Lorenzo Bianconi <lorenzo.bianconi@redhat.com> - 20.12.0-16
+- ovn-northd: Move lswitch DNS lookup and response to a function.
+  [685d26ba45965b2268fbbc36d167115419321f25]
+
+* Tue Jan 12 2021 Lorenzo Bianconi <lorenzo.bianconi@redhat.com> - 20.12.0-15
+- ovn-northd: Move DHCP Options and Response to a function.
+  [e513bafe5718f42844f41d248ddf1777b71aaa50]
+
+* Tue Jan 12 2021 Lorenzo Bianconi <lorenzo.bianconi@redhat.com> - 20.12.0-14
+- ovn-northd: Move lswitch ARP/ND Responder to functions.
+  [f21c1b7a467a691847b5552d4570af706fcc5bb0]
+
+* Fri Jan 08 2021 Dumitru Ceara <dceara@redhat.com> - 20.12.0-13
+- binding: Do not clear container lbinding->pb when parent is deleted.
+  [0ec31292fc29d2c111927382b13ea8af0499f6ac]
+
+* Fri Jan 08 2021 Dumitru Ceara <dceara@redhat.com> - 20.12.0-12
+- ovn-trace: fix trigger_event warning.
+  [90bcf225ced8c80caa44f091665b38ae781ee77b]
+
+* Fri Dec 18 2020 Numan Siddique <nusiddiq@redhat.com> - 20.12.0-11
+- tests: Make "ovn -- ovn-controller incremental processing" more reliable.
+  [7a56fc4309bf1103efb1160a2c2defa8c8e8be28]
+
+* Fri Dec 18 2020 Numan Siddique <nusiddiq@redhat.com> - 20.12.0-10
+- osx: Fix compilation error.
+  [b879b6c9350fef6cce96343aa052957eaf6268bd]
+
+* Fri Dec 18 2020 Numan Siddique <nusiddiq@redhat.com> - 20.12.0-9
+- northd: Add ECMP support to router policies. (#1881826)
+  [20575af6dc17edd48e54c831a6f15cca295a1b35]
+
+* Fri Dec 18 2020 Numan Siddique <nusiddiq@redhat.com> - 20.12.0-8
+- nbctl: Remove column verification for partial updates.
+  [455e46cd53152bcd577e775c012dd76cd7f2611c]
+
+* Fri Dec 18 2020 Numan Siddique <nusiddiq@redhat.com> - 20.12.0-7
+- nbctl: Use partial set updates instead of re-setting the whole column.
+  [6c658bc2a566558531d751006d7ec0c7bdc6ef76]
+
+* Fri Dec 18 2020 Numan Siddique <nusiddiq@redhat.com> - 20.12.0-6
+- nbctl: Cache to which switch or router particular port belongs.
+  [9a4ad65122e461ac5764ff9a0d726d46a4502e7f]
+
+* Fri Dec 18 2020 Numan Siddique <nusiddiq@redhat.com> - 20.12.0-5
+- northd: add reject action for lb with no backends
+  [e0aee2d667b64234888cc4b69dc24dc8e9e57770]
+
+* Fri Dec 18 2020 Numan Siddique <nusiddiq@redhat.com> - 20.12.0-4
+- Add openvswitch-2.14.90 dir.
+  [60e2f264de6cb92c37dd76856954bf16276510d4]
 
