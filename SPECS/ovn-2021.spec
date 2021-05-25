@@ -12,7 +12,7 @@
 # This defines the base package name's version.
 
 %define pkgver 2.13
-%define pkgname ovn2.13
+%define pkgname ovn-2021
 
 # If libcap-ng isn't available and there is no need for running OVS
 # as regular user, specify the '--without libcapng'
@@ -50,8 +50,8 @@ Name: %{pkgname}
 Summary: Open Virtual Network support
 Group: System Environment/Daemons
 URL: http://www.ovn.org/
-Version: 20.12.0
-Release: 85%{?commit0:.%{date}git%{shortcommit0}}%{?dist}
+Version: 21.03.0
+Release: 21%{?commit0:.%{date}git%{shortcommit0}}%{?dist}
 Provides: openvswitch%{pkgver}-ovn-common = %{?epoch:%{epoch}:}%{version}-%{release}
 Obsoletes: openvswitch%{pkgver}-ovn-common < 2.11.0-1
 
@@ -62,8 +62,8 @@ License: ASL 2.0 and LGPLv2+ and SISSL
 # Always pull an upstream release, since this is what we rebase to.
 Source: https://github.com/ovn-org/ovn/archive/v%{version}.tar.gz#/ovn-%{version}.tar.gz
 
-%define ovscommit ac09cbfcb70ac6f443f039d5934448bd80f74493
-%define ovsshortcommit ac09cbf
+%define ovscommit ac85cdb38c1f33e7952bc4c0347d6c7873fb56a1
+%define ovsshortcommit ac85cdb
 
 Source10: https://github.com/openvswitch/ovs/archive/%{ovscommit}.tar.gz#/openvswitch-%{ovsshortcommit}.tar.gz
 %define ovsdir ovs-%{ovscommit}
@@ -526,331 +526,93 @@ fi
 %{_unitdir}/ovn-controller-vtep.service
 
 %changelog
-* Tue Mar 16 2021 Mark Michelson <mmichels@redhat.com> - 20.12.0-85
-- ovs: Bump submodule version to latest ovsdb-cs changes.
-  [a79aa8ecc00450ab9c672dbe8add9a8a231186ab]
-
-* Tue Mar 16 2021 Mark Michelson <mmichels@redhat.com> - 20.12.0-84
-- Add missing patch release number on the end of OVN versions.
-  [49444fe569740deb10be87418ab4f9ed1d0d5b4e]
-
-* Fri Mar 12 2021 Numan Siddique <nusiddiq@redhat.com> - 20.12.0-83
-- northd: Fix ha_chassis_group txn error for external ports. (#1927369)
-  [f3e58ca5a997ab7fad0c44c0c5968e4ee53f85d5]
-
-* Wed Mar 10 2021 Gerrit Code Review <gerrit2@gerrit.host.prod.eng.bos.redhat.com> - 20.12.0-82
-- Merge "Add distgit syncing features." into ovn2.13
-  [fdc3e0c5b51295a3c66b469476878128bc013280]
-
-* Sat Mar 06 2021 Numan Siddique <nusiddiq@redhat.com> - 20.12.0-81
-- binding: Fix potential NULL dereference of lbinding.
-  [de6cb3a9f2d8b323d759ab70a81acac2f73d2d77]
-
-* Sat Mar 06 2021 Numan Siddique <nusiddiq@redhat.com> - 20.12.0-80
-- northd: Fix the missing force_snat_for_lb flows when router_ip is configured.
-  [ec4f7228c1b828974ec2909bd108af6a94c3ebc9]
-
-* Thu Feb 25 2021 Dumitru Ceara <dceara@redhat.com> - 20.12.0-79
-- northd: Avoid matching on ct.dnat flags for load balancers.
-  [2baa1b74fb8e93e158d4800d9e42e24b70b3970a]
-
-* Thu Feb 25 2021 Dumitru Ceara <dceara@redhat.com> - 20.12.0-78
-- lflow: Avoid matching on conntrack original tuple if possible.
-  [35a6507db36c23724bc319d56dc6b05dd6d60a99]
-
-* Thu Feb 25 2021 Dumitru Ceara <dceara@redhat.com> - 20.12.0-77
-- Properly handle hairpin traffic for VIPs with shared backends. (#1931599)
-  [811c575effb27cbc416986fafd2e8c815daa4ac6]
-
-* Thu Feb 25 2021 Dumitru Ceara <dceara@redhat.com> - 20.12.0-76
-- mac-learn: Fix build due to missing newline at EOF.
-  [492f5b3ce7c76af4197ded8540913ea52d272136]
-
-* Thu Feb 25 2021 Dumitru Ceara <dceara@redhat.com> - 20.12.0-75
-- northd: Cleanup stale FDB entries.
-  [33fe76837b1da9f8f9f1306a78b74d72a5449537]
-
-* Thu Feb 25 2021 Dumitru Ceara <dceara@redhat.com> - 20.12.0-74
-- Fix the failing test case - ovn -- ACL skip hints for stateless config.
-  [f69f2d79d50efce77831f04464b47a3a58cbc3f4]
-
-* Thu Feb 25 2021 Dumitru Ceara <dceara@redhat.com> - 20.12.0-73
-- northd: MAC learning: Add logical flows for fdb.
-  [da4e67e3ebaf75701f7018f893d2b3285a5da394]
-
-* Thu Feb 25 2021 Dumitru Ceara <dceara@redhat.com> - 20.12.0-72
-- controller: MAC learning: Add OF rules for the FDB entries.
-  [54ae01ced6d791f87fd9ca8ef6a8d6680ce7373f]
-
-* Thu Feb 25 2021 Dumitru Ceara <dceara@redhat.com> - 20.12.0-71
-- MAC learning: Add new actions - put_fdb, get_fdb and lookup_fdb.
-  [cfa19b0905752503056e1e8e4246a629da1d8fbd]
-
-* Thu Feb 25 2021 Dumitru Ceara <dceara@redhat.com> - 20.12.0-70
-- MAC learning: Add a new FDB table in southbound db.
-  [853c8bfd101109fce7b7422486ddaff4e2e6aa03]
-
-* Thu Feb 25 2021 Dumitru Ceara <dceara@redhat.com> - 20.12.0-69
-- controller: Split mac learning code to a separate file.
-  [1feebd8577989a0c01bc27d4ee5a8b9eb323ac47]
-
-* Thu Feb 25 2021 Dumitru Ceara <dceara@redhat.com> - 20.12.0-68
-- Add sctp_abort logical flow action.
-  [180afce292e2c46966ba56cce128f5b3842133c5]
-
-* Thu Feb 25 2021 Dumitru Ceara <dceara@redhat.com> - 20.12.0-67
-- Implement SCTP-specific reject() action.
-  [35afc86abf71ae557acf2fb7030ca8eedf214449]
-
-* Thu Feb 25 2021 Dumitru Ceara <dceara@redhat.com> - 20.12.0-66
-- tests: Improve debuggability of tests.
-  [5fdd36b0afc25a20bde632278878bbfa7fcbc7ce]
-
-* Thu Feb 25 2021 Dumitru Ceara <dceara@redhat.com> - 20.12.0-65
-- tests: Add more checking to "3 HVs, 1 LS, 3 lports/HV" test.
-  [19f0bbfbb4f3b5c0a382154c60b6a53f43cff7a6]
-
-* Thu Feb 25 2021 Dumitru Ceara <dceara@redhat.com> - 20.12.0-64
-- tests: Eliminate most "sleep" calls.
-  [1883c14bb0eb136f2339196218e5c107cf0f79aa]
-
-* Tue Feb 23 2021 Numan Siddique <nusiddiq@redhat.com> - 20.12.0-63
-- ofctrl: Fix the assert seen when flood removing flows with conj actions. (#1929978)
-  [16476ae504d692ec0a7440c27037d155a3f76445]
-
-* Mon Feb 22 2021 Numan Siddique <nusiddiq@redhat.com> - 20.12.0-62
-- ofctrl: Do not link a desired flow twice.
-  [d17a9c36dfa71b04ebea82e4720279b35d42677f]
-
-* Mon Feb 22 2021 Numan Siddique <nusiddiq@redhat.com> - 20.12.0-61
-- binding: Fix potential crash when binding_seqno_run is skipped. (#1930030)
-  [dae3f159a10a3499ef001fddd52e6cd1949927be]
-
-* Mon Feb 22 2021 Numan Siddique <nusiddiq@redhat.com> - 20.12.0-60
-- northd: Provide the Gateway router option 'lb_force_snat_ip' to take router port ips.
-  [e6a52543078d2d618b72151608b9c61326debe05]
-
-* Wed Feb 17 2021 Gerrit Code Review <gerrit2@gerrit.host.prod.eng.bos.redhat.com> - 20.12.0-59
-- Merge "Fix submodule build when using build directory." into ovn2.13
-  [70de1e7f6d98dc45ceb40f5d91627767e3776ae2]
-
-* Wed Feb 17 2021 Gerrit Code Review <gerrit2@gerrit.host.prod.eng.bos.redhat.com> - 20.12.0-58
-- Merge "Add ovs submodule." into ovn2.13
-  [ae816ae0378675ea180879548e41f397ffe61c23]
-
-* Wed Feb 17 2021 Numan Siddique <nusiddiq@redhat.com> - 20.12.0-57
-- ofctrl: Fix the assert seen when flood removing flows. (#1928012)
-  [6cce5c6380d33d8ae0795c10737d637f29680e32]
-
-* Tue Feb 16 2021 Gerrit Code Review <gerrit2@gerrit.host.prod.eng.bos.redhat.com> - 20.12.0-56
-- Merge "Makefile.am: Fix broken distribution and echo -n checks." into ovn2.13
-  [bd7708136650c8f2abb6c5ac005b3141406ec1b5]
-
-* Sat Feb 13 2021 Numan Siddique <nusiddiq@redhat.com> - 20.12.0-55
-- controller: Fix toggling ct zone ids. (#1903210)
-  [48dfb211ef1ecbcee39df4647d905a924b95fcb3]
-
-* Thu Feb 11 2021 Lorenzo Bianconi <lorenzo.bianconi@redhat.com> - 20.12.0-54
-- ovn-nbctl: do not allow duplicated ECMP routes
-  [1a7f0f5bd5c23ff5d2583631288001f9bd1e5763]
-
-* Wed Feb 10 2021 Mark Michelson <mmichels@redhat.com> - 20.12.0-53
-- northd: Skip matching on ct flags for stateless configurations. (#1927211)
-  [e58c182eaffa79cfdee407bf06531007bf1e3c63]
-
-* Tue Feb 09 2021 Dumitru Ceara <dceara@redhat.com> - 20.12.0-52
-- lflow: Use learn() action to generate LB hairpin reply flows.
-  [0ea619c80146bffd4fef7ac1a8a2aa07f9003eb0]
-
-* Tue Feb 09 2021 Dumitru Ceara <dceara@redhat.com> - 20.12.0-51
-- Support configuring Load Balancer hairpin source IP.
-  [8788ac191a4e0689f0287695c181fe1a781b0d31]
-
-* Mon Feb 08 2021 Dumitru Ceara <dceara@redhat.com> - 20.12.0-50
-- tests: Fix Port_Binding up test.
-  [4e143c1e58b18adf6914ec783ee4503a63dbf3a8]
-
-* Mon Feb 08 2021 Dumitru Ceara <dceara@redhat.com> - 20.12.0-49
-- northd: Allow backwards compatibility for Logical_Switch_Port.up.
-  [07b0f0468faeeb1e149dcc3e4926a54cbb9bb367]
-
-* Mon Feb 08 2021 Dumitru Ceara <dceara@redhat.com> - 20.12.0-48
-- binding: Set Port_Binding.up only if supported.
-  [3de7959b9018f53abd06320bc7f1a43ec216db7e]
-
-* Mon Feb 08 2021 Dumitru Ceara <dceara@redhat.com> - 20.12.0-47
-- binding: Correctly set Port_Binding.up for container/virtual ports.
-  [36a57e7a388277d1e45f0cadd8e2601490a76b2d]
-
-* Thu Feb 04 2021 Numan Siddique <nusiddiq@redhat.com> - 20.12.0-46
-- Change the gitreview branch to ovn2.13
-  [e7d6708ff347a7e02b16b7205b92d052e5681a37]
-
-* Wed Feb 03 2021 Lorenzo Bianconi <lorenzo.bianconi@redhat.com> - 20.12.0-45
-- ovn-nbctl: add --bfd option to lr-route-add
-  [97b58dde0f92fc83165a6db816456073f5ddf727]
-
-* Fri Jan 29 2021 Dumitru Ceara <dceara@redhat.com> - 20.12.0-44
-- binding: Set Logical_Switch_Port.up when all OVS flows are installed.
-  [3719a1add73b860c50d85fad0b270c1b69fb9147]
-
-* Fri Jan 29 2021 Dumitru Ceara <dceara@redhat.com> - 20.12.0-43
-- controller: Implement a generic barrier based on ofctrl cur_cfg sync.
-  [2bafeec1b98cfa813fa75dfafa74fdacae8e32c4]
-
-* Fri Jan 29 2021 Dumitru Ceara <dceara@redhat.com> - 20.12.0-42
-- ofctrl: Rename 'nb_cfg' to 'req_cfg'.
-  [c6f4b3a47571d87149b86c999b78509185da7647]
-
-* Thu Jan 28 2021 Lorenzo Bianconi <lorenzo.bianconi@redhat.com> - 20.12.0-41
-- northd: add --event option to enable controller_event for empty_lb
-  [8bcee6092b931caa936ee8ac715cf6ec89d3f18d]
-
-* Thu Jan 28 2021 Lorenzo Bianconi <lorenzo.bianconi@redhat.com> - 20.12.0-40
-- ovn-nbctl: add ecmp/ecmp-symmetric-reply to lr-route-list command
-  [5e1bb597df512510dc82ce47f9b65a02e2fb5c0b]
-
-* Thu Jan 28 2021 Lorenzo Bianconi <lorenzo.bianconi@redhat.com> - 20.12.0-39
-- ovn-nbctl: add bfd report to lr-route-list command
-  [8770192b3b4732e02679f723ea5903a515c6bd8a]
-
-* Thu Jan 28 2021 Lorenzo Bianconi <lorenzo.bianconi@redhat.com> - 20.12.0-38
-- controller: fix pkt_marking with IP buffering
-  [5b75b36198b1cdf66aa0bee5a0a73f1e591af1b2]
-
-* Wed Jan 27 2021 Numan Siddique <nusiddiq@redhat.com> - 20.12.0-37
-- ovn-ctl: Add support for ovsdb-server --disable-file-column-diff.
-  [15eefe928ea2a51c7ad03356821f0665ca6abb6d]
-
-* Wed Jan 27 2021 Numan Siddique <nusiddiq@redhat.com> - 20.12.0-36
-- ovn-controller: Fix wrong conj_id match flows when caching is enabled.
-  [11f75ad5bef3d2f6a9d72a8b27468fc3ccfc3d7e]
-
-* Mon Jan 25 2021 Dumitru Ceara <dceara@redhat.com> - 20.12.0-35
-- northd: Fix duplicate logical port detection. (#1918582)
-  [46a4e3bb3a6d01c96721761a0e03d093583ab1cc]
-
-* Wed Jan 20 2021 Dumitru Ceara <dceara@redhat.com> - 20.12.0-34
-- binding: Always delete child port bindings first.
-  [47afa0664d6a41d0a75a65f0ba927974d957cb62]
-
-* Wed Jan 20 2021 Dumitru Ceara <dceara@redhat.com> - 20.12.0-33
-- binding: Fix container port removal from local bindings.
-  [44955fb2395677c9d9bb1afa3985b24317c84431]
-
-* Wed Jan 20 2021 Dumitru Ceara <dceara@redhat.com> - 20.12.0-32
-- northd: Fix ACL fair log meters for Port_Group ACLs.
-  [d2b69af321ad8064d42aad2fd3d15857334e2d63]
-
-* Wed Jan 20 2021 Numan Siddique <nusiddiq@redhat.com> - 20.12.0-31
-- Change the default gerrit branch to ovn2.13-20.12.
-  [4bc45f3897cfdcdc48c354bf69016350d36f9ed9]
-
-* Wed Jan 13 2021 Lorenzo Bianconi <lorenzo.bianconi@redhat.com> - 20.12.0-30
-- bfd: introduce IPv6 support
-  [9f42e93b6a25bff87074156586505a6e8968f8cb]
-
-* Tue Jan 12 2021 Lorenzo Bianconi <lorenzo.bianconi@redhat.com> - 20.12.0-29
-- ovn: integrate bfd for static routes.
-  [986137dc1d4dc6905a7c5ab5e279856260966e12]
-
-* Tue Jan 12 2021 Lorenzo Bianconi <lorenzo.bianconi@redhat.com> - 20.12.0-28
-- bfd: support demand mode on rx side.
-  [a3a3062985cadc2f2193b10ccb3404d587028c61]
-
-* Tue Jan 12 2021 Lorenzo Bianconi <lorenzo.bianconi@redhat.com> - 20.12.0-27
-- controller: bfd: introduce BFD state machine.
-  [e75d53c69261a0b104c75d8f6f7dc7175a690833]
-
-* Tue Jan 12 2021 Lorenzo Bianconi <lorenzo.bianconi@redhat.com> - 20.12.0-26
-- action: introduce handle_bfd_msg() action.
-  [2d71cf47fdb194287719a97ee81dbb0dd9fab9d8]
-
-* Tue Jan 12 2021 Lorenzo Bianconi <lorenzo.bianconi@redhat.com> - 20.12.0-25
-- controller: introduce BFD tx path in ovn-controller.
-  [2473b80f778654f0204d1cf4671e543cb6467d5f]
-
-* Tue Jan 12 2021 Lorenzo Bianconi <lorenzo.bianconi@redhat.com> - 20.12.0-24
-- ovn-northd: move NAT, Defrag and lb to a function.
-  [7699c1043a3fec9eb215fc430202ca01846c505e]
-
-* Tue Jan 12 2021 Lorenzo Bianconi <lorenzo.bianconi@redhat.com> - 20.12.0-23
-- ovn-northd: Move ipv4 input to a function.
-  [761f760a42d97184c870e892d299587e657a2c52]
-
-* Tue Jan 12 2021 Lorenzo Bianconi <lorenzo.bianconi@redhat.com> - 20.12.0-22
-- ovn-northd: Move lrouter arp and nd datapath processing to a function.
-  [34c2afc7d49f735e825e0d01bf1b2b64bb277f76]
-
-* Tue Jan 12 2021 Lorenzo Bianconi <lorenzo.bianconi@redhat.com> - 20.12.0-21
-- ovn-northd: split build_lswitch_output_port_sec into iterators.
-  [a6b4b14ac1b6523f85fb13a7f259d9698a70444f]
-
-* Tue Jan 12 2021 Lorenzo Bianconi <lorenzo.bianconi@redhat.com> - 20.12.0-20
-- ovn-northd: Move destination handling into functions.
-  [137b049777cfc301eadba8a2c3b55764bde6f451]
-
-* Tue Jan 12 2021 Lorenzo Bianconi <lorenzo.bianconi@redhat.com> - 20.12.0-19
-- ovn-northd: Move broadcast and multicast lookup in lswitch to a function.
-  [9e60b5574786c0ef8f6403ac61567553c1a7717f]
-
-* Tue Jan 12 2021 Lorenzo Bianconi <lorenzo.bianconi@redhat.com> - 20.12.0-18
-- ovn-northd: Move ARP response for external ports to a function.
-  [d63444b7fcdcc2c68b7af94090410bc3e40e574b]
-
-* Tue Jan 12 2021 Lorenzo Bianconi <lorenzo.bianconi@redhat.com> - 20.12.0-17
-- ovn-northd: Move DNS and DHCP defaults to a function.
-  [502d52712bca01f237aa15e5853bc3090e6034e5]
-
-* Tue Jan 12 2021 Lorenzo Bianconi <lorenzo.bianconi@redhat.com> - 20.12.0-16
-- ovn-northd: Move lswitch DNS lookup and response to a function.
-  [685d26ba45965b2268fbbc36d167115419321f25]
-
-* Tue Jan 12 2021 Lorenzo Bianconi <lorenzo.bianconi@redhat.com> - 20.12.0-15
-- ovn-northd: Move DHCP Options and Response to a function.
-  [e513bafe5718f42844f41d248ddf1777b71aaa50]
-
-* Tue Jan 12 2021 Lorenzo Bianconi <lorenzo.bianconi@redhat.com> - 20.12.0-14
-- ovn-northd: Move lswitch ARP/ND Responder to functions.
-  [f21c1b7a467a691847b5552d4570af706fcc5bb0]
-
-* Fri Jan 08 2021 Dumitru Ceara <dceara@redhat.com> - 20.12.0-13
-- binding: Do not clear container lbinding->pb when parent is deleted.
-  [0ec31292fc29d2c111927382b13ea8af0499f6ac]
-
-* Fri Jan 08 2021 Dumitru Ceara <dceara@redhat.com> - 20.12.0-12
-- ovn-trace: fix trigger_event warning.
-  [90bcf225ced8c80caa44f091665b38ae781ee77b]
-
-* Fri Dec 18 2020 Numan Siddique <nusiddiq@redhat.com> - 20.12.0-11
-- tests: Make "ovn -- ovn-controller incremental processing" more reliable.
-  [7a56fc4309bf1103efb1160a2c2defa8c8e8be28]
-
-* Fri Dec 18 2020 Numan Siddique <nusiddiq@redhat.com> - 20.12.0-10
-- osx: Fix compilation error.
-  [b879b6c9350fef6cce96343aa052957eaf6268bd]
-
-* Fri Dec 18 2020 Numan Siddique <nusiddiq@redhat.com> - 20.12.0-9
-- northd: Add ECMP support to router policies. (#1881826)
-  [20575af6dc17edd48e54c831a6f15cca295a1b35]
-
-* Fri Dec 18 2020 Numan Siddique <nusiddiq@redhat.com> - 20.12.0-8
-- nbctl: Remove column verification for partial updates.
-  [455e46cd53152bcd577e775c012dd76cd7f2611c]
-
-* Fri Dec 18 2020 Numan Siddique <nusiddiq@redhat.com> - 20.12.0-7
-- nbctl: Use partial set updates instead of re-setting the whole column.
-  [6c658bc2a566558531d751006d7ec0c7bdc6ef76]
-
-* Fri Dec 18 2020 Numan Siddique <nusiddiq@redhat.com> - 20.12.0-6
-- nbctl: Cache to which switch or router particular port belongs.
-  [9a4ad65122e461ac5764ff9a0d726d46a4502e7f]
-
-* Fri Dec 18 2020 Numan Siddique <nusiddiq@redhat.com> - 20.12.0-5
-- northd: add reject action for lb with no backends
-  [e0aee2d667b64234888cc4b69dc24dc8e9e57770]
-
-* Fri Dec 18 2020 Numan Siddique <nusiddiq@redhat.com> - 20.12.0-4
-- Add openvswitch-2.14.90 dir.
-  [60e2f264de6cb92c37dd76856954bf16276510d4]
+* Wed Apr 14 2021 Numan Siddique <numans@ovn.org> - 21.03.0-21
+- controller: Fix virtual lport I-P handling. (#1947823)
+  [Gerrit: 0938c49138dac280bbc59148fe87dc0debed6f62]
+  [Upstream: 1ad0a974b55dc6f31f7ea940e3b7d63368babb04]
+
+* Tue Apr 13 2021 Dumitru Ceara <dceara@redhat.com> - 21.03.0-20
+- northd: Restore flows that recirculate packets in the router DNAT zone.
+  [Gerrit: 4f5d3099d94c4860737546c4c1f6561f15dc7519]
+  [Upstream: 82b4c619dd6c772a50d5403bf6d40aa4b4f7e38d]
+
+* Tue Apr 13 2021 Numan Siddique <nusiddiq@redhat.com> - 21.03.0-19
+- Merge "binding: Fix the crashes seen when port binding type changes." into ovn-2021
+  [Gerrit: 5a15f57371ce318a382c0e3aa262e5dab790e168]
+  [Upstream: N/A]
+
+* Tue Apr 13 2021 Lorenzo Bianconi <lbiancon@redhat.com> - 21.03.0-18
+- Merge "northd: introduce per-lb lb_skip_snat option" into ovn-2021
+  [Gerrit: 91e869a442511d649b123d42e69b789f5d3ee96e]
+  [Upstream: N/A]
+
+* Mon Mar 29 2021 Lorenzo Bianconi <lorenzo.bianconi@redhat.com> - 21.03.0-17
+- northd: introduce lrouter_check_nat_entry routine
+  [Gerrit: 0b3ca120ea30a2b1d34d5b55e9b7b953757da4dd]
+  [Upstream: e02cd3d2001db87b92bd139eab533e69e0d48aee]
+
+* Mon Mar 29 2021 Lorenzo Bianconi <lorenzo.bianconi@redhat.com> - 21.03.0-16
+- northd: introduce build_lrouter_ingress_flow routine
+  [Gerrit: db27342ff9355f45021013ff3aaf2ebafe71c47a]
+  [Upstream: 0d16a8b64c5035529cbbbf245384618711024ae4]
+
+* Mon Mar 29 2021 Lorenzo Bianconi <lorenzo.bianconi@redhat.com> - 21.03.0-15
+- northd: introduce build_lrouter_out_snat_flow routine
+  [Gerrit: 37b0ba144b999a089cd439023f90980651400616]
+  [Upstream: 5e8fadf69161bc7e56b8f9f57124e5083b496b83]
+
+* Mon Mar 29 2021 Lorenzo Bianconi <lorenzo.bianconi@redhat.com> - 21.03.0-14
+- northd: introduce build_lrouter_out_undnat_flow routine
+  [Gerrit: 68226a2a7dd698bb0097a87c2f2367c261f5f234]
+  [Upstream: d8edf46f9e40791954d6bfc0231064e6e09252db]
+
+* Mon Mar 29 2021 Lorenzo Bianconi <lorenzo.bianconi@redhat.com> - 21.03.0-13
+- northd: introduce build_lrouter_in_dnat_flow routine
+  [Gerrit: a5189c81e017ef54c5612072c025fb0b2b24f836]
+  [Upstream: 225426081f8533e3d4df022b392105028f8bb37c]
+
+* Mon Mar 29 2021 Lorenzo Bianconi <lorenzo.bianconi@redhat.com> - 21.03.0-12
+- northd: introduce build_lrouter_in_unsnat_flow routine
+  [Gerrit: 083b610a6cabac7bb5136e72a15e35ae8a95b6fe]
+  [Upstream: fa91da7c9979d7b21b7a2a5557705c238cde97a0]
+
+* Mon Mar 29 2021 Lorenzo Bianconi <lorenzo.bianconi@redhat.com> - 21.03.0-11
+- northd: introduce build_lrouter_lb_flows routine
+  [Gerrit: d737b0572331da6e54b7dfa6a941be48035e061f]
+  [Upstream: 949e4319904938c1d83df2557c37b4bdfa6cbf25]
+
+* Mon Mar 29 2021 Lorenzo Bianconi <lorenzo.bianconi@redhat.com> - 21.03.0-10
+- northd: reduce indentation in build_lrouter_nat_defrag_and_lb
+  [Gerrit: 2de341869c169b807c8ae0abb413d01e381e698b]
+  [Upstream: 3ba84a110fd969d2c017070b5047f6df1129ac48]
+
+* Mon Mar 29 2021 Lorenzo Bianconi <lorenzo.bianconi@redhat.com> - 21.03.0-9
+- controller: introduce stats counters for ovn-controller incremental processing
+  [Gerrit: eee1993bbf9812adbb3717a2868b87cb01124665]
+  [Upstream: 0ddb8b2c979c1102d206b4f855eb5fbe1566768e]
+
+* Mon Mar 29 2021 Mark Michelson <mmichels@redhat.com> - 21.03.0-8
+- Add distgit syncing features.
+  [Gerrit: fccf9eb76e6e89e51788a3c3decf02b3b7cf621d]
+  [Upstream: N/A]
+
+* Thu Mar 25 2021 Michele Baldessari <michele@acksyn.org> - 21.03.0-7
+- Fix connection string in case of changes in the ovndb-servers.ocf RA
+  [Gerrit: aab170f85e7e271d199f62ca3f1d050531f124bf]
+  [Upstream: 7f8bb3f2f77567d8fb30657ad5c3a9408692d6b5]
+
+* Thu Mar 25 2021 Daniel Alvarez Sanchez <dalvarez@redhat.com> - 21.03.0-6
+- pinctrl: Don't send gARPs for localports (#1939470)
+  [Gerrit: a49a1c229790e896d391fcc0a6ed07fbf977963f]
+  [Upstream: 578238b36073256c524a4c2b6ed7521f73aa0019]
+
+* Mon Mar 15 2021 Ilya Maximets <i.maximets@ovn.org> - 21.03.0-5
+- ci: Fix handling of python packages.
+  [Gerrit: da028c72bdc7742b3065d1df95a3789fbc16b27a]
+  [Upstream: 338a6ddb5ea1c89b48c484b0448a216a82225adc]
+
+* Fri Mar 12 2021 Mark Michelson <mmichels@redhat.com> - 21.03.0-4
+- Prepare for 21.03.1
+  [Gerrit: 79d8c9d594f8cda5023d3e1fefbaf53e109de89b]
+  [Upstream: N/A]
 
