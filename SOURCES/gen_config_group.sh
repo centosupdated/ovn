@@ -207,10 +207,10 @@ do
 done
 popd >/dev/null
 
-echo -n "For each arch ( "
+printf "For each arch ( "
 for ((i=0; i < ${#OVS_DPDK_CONF_MACH_ARCH[@]}; i++));
 do
-    echo -n "${OVS_DPDK_CONF_MACH_ARCH[i]} "
+    printf "${OVS_DPDK_CONF_MACH_ARCH[i]} "
 done
 echo "):"
 echo "1. ensure you enable the requisite hw"

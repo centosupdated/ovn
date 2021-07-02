@@ -51,7 +51,7 @@ Summary: Open Virtual Network support
 Group: System Environment/Daemons
 URL: http://www.ovn.org/
 Version: 20.12.0
-Release: 85%{?commit0:.%{date}git%{shortcommit0}}%{?dist}
+Release: 135%{?commit0:.%{date}git%{shortcommit0}}%{?dist}
 Provides: openvswitch%{pkgver}-ovn-common = %{?epoch:%{epoch}:}%{version}-%{release}
 Obsoletes: openvswitch%{pkgver}-ovn-common < 2.11.0-1
 
@@ -62,8 +62,8 @@ License: ASL 2.0 and LGPLv2+ and SISSL
 # Always pull an upstream release, since this is what we rebase to.
 Source: https://github.com/ovn-org/ovn/archive/v%{version}.tar.gz#/ovn-%{version}.tar.gz
 
-%define ovscommit ac09cbfcb70ac6f443f039d5934448bd80f74493
-%define ovsshortcommit ac09cbf
+%define ovscommit ac85cdb38c1f33e7952bc4c0347d6c7873fb56a1
+%define ovsshortcommit ac85cdb
 
 Source10: https://github.com/openvswitch/ovs/archive/%{ovscommit}.tar.gz#/openvswitch-%{ovsshortcommit}.tar.gz
 %define ovsdir ovs-%{ovscommit}
@@ -526,6 +526,206 @@ fi
 %{_unitdir}/ovn-controller-vtep.service
 
 %changelog
+* Thu May 27 2021 Dumitru Ceara <dceara@redhat.com> - 20.12.0-135
+- if-status: Add OVS interface status management module. (#1952846)
+  [ddfe75df4b14b512867c588572b10d35ea0b50ca]
+
+* Thu May 27 2021 Dumitru Ceara <dceara@redhat.com> - 20.12.0-134
+- ovn-controller.c: Remove extra local_lports_changed setting.
+  [bf4c5b17298bfcb1153f895ca31ca2feefa6e4aa]
+
+* Thu May 27 2021 Dumitru Ceara <dceara@redhat.com> - 20.12.0-133
+- lflow-cache: Make max cache memory usage configurable.
+  [7b0ccd29113d506a54823b96ef017481c98d03c2]
+
+* Thu May 27 2021 Dumitru Ceara <dceara@redhat.com> - 20.12.0-132
+- Add memory reports to all OVN processes.
+  [3524b7fc49fe022d06b940c772b758677b8ebbc3]
+
+* Thu May 27 2021 Dumitru Ceara <dceara@redhat.com> - 20.12.0-131
+- lflow-cache: Make maximum number of cache entries configurable.
+  [38053ea1feeb1606b54803ac5d1aacc2fdd4504e]
+
+* Thu May 27 2021 Dumitru Ceara <dceara@redhat.com> - 20.12.0-130
+- lflow-cache: Reclaim heap memory after cache flush.
+  [a3aed41abfd7afa3bbb42cc105b9b62f05717f3d]
+
+* Thu May 27 2021 Dumitru Ceara <dceara@redhat.com> - 20.12.0-129
+- lflow-cache: Add coverage counters.
+  [258d9478fd874a9ec062b1f837a2d78c404eaaac]
+
+* Thu May 27 2021 Dumitru Ceara <dceara@redhat.com> - 20.12.0-128
+- lflow: Do not cache non-conjunctive flows that use address sets/portgroups.
+  [3b2aa66f4aeb2b566c5200807f7894754d4c4fda]
+
+* Thu May 27 2021 Dumitru Ceara <dceara@redhat.com> - 20.12.0-127
+- lflow-cache: Add unit tests.
+  [86703dd084b15e45307f91d96208400f9d0430ee]
+
+* Thu May 27 2021 Dumitru Ceara <dceara@redhat.com> - 20.12.0-126
+- lflow-cache: Add lflow-cache/show-stats command.
+  [a19997f019f4e6633d67e0e312154d76726f2640]
+
+* Thu May 27 2021 Dumitru Ceara <dceara@redhat.com> - 20.12.0-125
+- lflow-cache: Move the lflow cache to its own module.
+  [33268f1c94cef1a7d94318e1c90d9b855475b9f9]
+
+* Thu May 27 2021 Dumitru Ceara <dceara@redhat.com> - 20.12.0-124
+- lflow: Refactor convert_match_to_expr() to explicitly consume prereqs.
+  [bef2f4cecdf131165fdc0c436bd546488d564830]
+
+* Thu May 27 2021 Dumitru Ceara <dceara@redhat.com> - 20.12.0-123
+- lflow: Fix cache update when I-P engine aborts.
+  [ab4524752d7b86f7b710425f26419772914674da]
+
+* Fri May 21 2021 Lorenzo Bianconi <lorenzo.bianconi@redhat.com> - 20.12.0-122
+- physical: do not forward traffic from localport to a localnet one
+  [da4700e521479ddbb07761e01e82763a60a990fb]
+
+* Thu May 20 2021 Lorenzo Bianconi <lorenzo.bianconi@redhat.com> - 20.12.0-121
+- ovn-nbctl: do not report an error for duplicated ecmp routes with --may-exist
+  [b401645ad521562d7a4269f6fc3d874a57708483]
+
+* Wed May 19 2021 Lorenzo Bianconi <lorenzo.bianconi@redhat.com> - 20.12.0-120
+- controller: fix physical flow update for localport
+  [49f09532dfa56a85ad622dc47aad2d16ceb770aa]
+
+* Tue May 18 2021 Mark Michelson <mmichels@redhat.com> - 20.12.0-119
+- expr: crush the result of a sorted OR expression.
+  [801534ac9568dce795e55601717559dbca05f4f0]
+
+* Fri May 14 2021 Ilya Maximets <i.maximets@redhat.com> - 20.12.0-118
+- Fix compilation error introduced in the previous commit.
+  [274a26cb2b88ac9d80d87ae46e32501fb9c08cdd]
+
+* Fri May 14 2021 Ilya Maximets <i.maximets@redhat.com> - 20.12.0-117
+- northd: Combine router arp flows. (#1945415)
+  [9baa16e04aad24f700f655612e904b7e47d1f170]
+
+* Thu May 13 2021 Numan Siddique <nusiddiq@redhat.com> - 20.12.0-116
+- ovn-controller: Ensure br-int is using secure fail-mode (#1957025)
+  [be765562706390a20af4986f1cc8b3349ff1a027]
+
+* Tue May 11 2021 Numan Siddique <nusiddiq@redhat.com> - 20.12.0-115
+- northd: Support flow offloading for logical switches with no ACLs. (#1955191)
+  [a8ee0c731ab1fa1af6bcc00203d471b16ee62cf7]
+
+* Mon May 10 2021 Numan Siddique <nusiddiq@redhat.com> - 20.12.0-114
+- northd: Provide the option to not use ct.inv in lflows.
+  [0a2dc0c4ac49beda1d343a60d7022072704ca371]
+
+* Mon May 10 2021 Numan Siddique <nusiddiq@redhat.com> - 20.12.0-113
+- northd: Optimize ct nat for load balancer traffic.
+  [fad197f1349474b68a58040e071331e0cd97ddb9]
+
+* Fri Apr 30 2021 Dumitru Ceara <dceara@redhat.com> - 20.12.0-112
+- binding: Don't reset expected seqno for interfaces already being installed. (#1946420)
+  [9b5f742edfb9c6b0e1c55c2c44d35a1f2190b82b]
+
+* Mon Apr 26 2021 Dumitru Ceara <dceara@redhat.com> - 20.12.0-111
+- tests: Improve test "IGMP snoop/querier/relay". (#1941067)
+  [46bd5f2391aa7222dcb03300e2e8368621c8cd81]
+
+* Mon Apr 26 2021 Dumitru Ceara <dceara@redhat.com> - 20.12.0-110
+- pinctrl: Fix race condition when explicitly clearing IGMP groups.
+  [985efa3be5a225b14e73304ca212e4e5b12f3642]
+
+* Thu Apr 22 2021 Lorenzo Bianconi <lorenzo.bianconi@redhat.com> - 20.12.0-109
+- ovn-nbctl: dump next-hop for router policies
+  [96b0f3c11474df6cc97b50697c2c762b81bbb77d]
+
+* Wed Apr 21 2021 Numan Siddique <nusiddiq@redhat.com> - 20.12.0-108
+- ovn-ctl: stop databases with stop_ovn_daemon() (#1944239)
+  [f136c580c542eda471847e2be27a71ae57a52bd7]
+
+* Wed Apr 21 2021 Numan Siddique <nusiddiq@redhat.com> - 20.12.0-107
+- ovn-lib: harmonize stop_ovn_daemon() with ovs-lib
+  [3ac0d56793347cf80f935afa41105e4567747356]
+
+* Wed Apr 21 2021 Numan Siddique <nusiddiq@redhat.com> - 20.12.0-106
+- tests: Fix frequent failure of "4 HV, 1 LS, 1 LR, packet test with HA distributed router gateway port:".
+  [adb1912ae08d15e55b621b431a0b5b1d51813d15]
+
+* Wed Apr 21 2021 Numan Siddique <nusiddiq@redhat.com> - 20.12.0-105
+- controller: Monitor all logical flows that refer to datapath groups. (#1947056)
+  [efb2e29b06abd765608e4b29cfd936ed34c46f19]
+
+* Wed Apr 14 2021 Numan Siddique <nusiddiq@redhat.com> - 20.12.0-104
+- controller: Fix virtual lport I-P handling. (#1947823)
+  [67ee7d519a98c2b4c25b122a9278214476820805]
+
+* Tue Apr 13 2021 Mark Michelson <mmichels@redhat.com> - 20.12.0-103
+- Re-bump the submodule to what it was previously.
+  [a295332936418f12a49beafdb88dfdbda71d5eb3]
+
+* Tue Apr 13 2021 Gerrit Code Review <gerrit2@gerrit.host.prod.eng.bos.redhat.com> - 20.12.0-102
+- Merge changes from topic 'python_refactor' into ovn2.13
+  [46c6f06eec15223d8df7800f5ed0c91ce1b52ac6]
+
+* Tue Apr 13 2021 Lorenzo Bianconi <lorenzo.bianconi@redhat.com> - 20.12.0-101
+- northd: introduce per-lb lb_skip_snat option
+  [3a4fa507bafbf139c354977801b0731edc5992f3]
+
+* Thu Apr 08 2021 Mark Michelson <mmichels@redhat.com> - 20.12.0-100
+- ovs: Bump submodule version to include latest ovsdb-idl fixes.
+  [962bb3c50df6b15c0b8055d6ce9db3cea58e1007]
+
+* Thu Apr 01 2021 Numan Siddique <nusiddiq@redhat.com> - 20.12.0-99
+- binding: Fix the crashes seen when port binding type changes. (#1936328)
+  [c65983b297e764d3c25ce9218caf376b3f310142]
+
+* Thu Apr 01 2021 Lorenzo Bianconi <lorenzo.bianconi@redhat.com> - 20.12.0-98
+- northd: Restore flows that recirculate packets in the router DNAT zone.
+  [dd5151cee607f52a9d19c88110b7b3eb8b504ad2]
+
+* Thu Mar 25 2021 Numan Siddique <nusiddiq@redhat.com> - 20.12.0-97
+- Fix connection string in case of changes in the ovndb-servers.ocf RA
+  [25a39da8045d4a4766a13994db9c2283a0f129aa]
+
+* Thu Mar 25 2021 Numan Siddique <nusiddiq@redhat.com> - 20.12.0-96
+- pinctrl: Don't send gARPs for localports (#1939470)
+  [2d1f464440a1dd63949fdb17ba7ad781fdef07a3]
+
+* Thu Mar 25 2021 Lorenzo Bianconi <lorenzo.bianconi@redhat.com> - 20.12.0-95
+- northd: introduce lrouter_check_nat_entry routine
+  [ce03aeb06f4f27eb6ba3018ad0f89970287b24af]
+
+* Thu Mar 25 2021 Lorenzo Bianconi <lorenzo.bianconi@redhat.com> - 20.12.0-94
+- northd: introduce build_lrouter_ingress_flow routine
+  [cacd1b1096739977885ce05885c3ac6f1002efbe]
+
+* Thu Mar 25 2021 Lorenzo Bianconi <lorenzo.bianconi@redhat.com> - 20.12.0-93
+- northd: introduce build_lrouter_out_snat_flow routine
+  [d2b51b2cb542f7043cc5bf2d186ca6722b12d737]
+
+* Thu Mar 25 2021 Lorenzo Bianconi <lorenzo.bianconi@redhat.com> - 20.12.0-92
+- northd: introduce build_lrouter_out_undnat_flow routine
+  [d4973babbe064652eed5c27a6a82bf995a6390ff]
+
+* Thu Mar 25 2021 Lorenzo Bianconi <lorenzo.bianconi@redhat.com> - 20.12.0-91
+- northd: introduce build_lrouter_in_dnat_flow routine
+  [a55aa2020232ba82c84cf321027ee9eef0334a1e]
+
+* Thu Mar 25 2021 Lorenzo Bianconi <lorenzo.bianconi@redhat.com> - 20.12.0-90
+- northd: introduce build_lrouter_in_unsnat_flow routine
+  [6b6a872f2ccce4df7ec91d60db8e569fd33f6e65]
+
+* Thu Mar 25 2021 Lorenzo Bianconi <lorenzo.bianconi@redhat.com> - 20.12.0-89
+- northd: introduce build_lrouter_lb_flows routine
+  [f10a2cf001ffb015c238f8a27daf16734bba16fc]
+
+* Thu Mar 25 2021 Lorenzo Bianconi <lorenzo.bianconi@redhat.com> - 20.12.0-88
+- northd: reduce indentation in build_lrouter_nat_defrag_and_lb
+  [f6c083e885938b3ec5ac03a382bc07f49e3fa7ea]
+
+* Wed Mar 17 2021 Mark Michelson <mmichels@redhat.com> - 20.12.0-87
+- Add 'redhat' folder to distribution exceptions.
+  [db67a2356f6d320025a5adcad5980d8dfa00d4ee]
+
+* Wed Mar 17 2021 Lorenzo Bianconi <lorenzo.bianconi@redhat.com> - 20.12.0-86
+- controller: introduce stats counters for ovn-controller incremental processing
+  [22b5f6a9989819e19e6ec85e70a74e8b3a09c8fb]
+
 * Tue Mar 16 2021 Mark Michelson <mmichels@redhat.com> - 20.12.0-85
 - ovs: Bump submodule version to latest ovsdb-cs changes.
   [a79aa8ecc00450ab9c672dbe8add9a8a231186ab]
