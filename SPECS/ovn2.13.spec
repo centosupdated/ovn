@@ -51,7 +51,7 @@ Summary: Open Virtual Network support
 Group: System Environment/Daemons
 URL: http://www.ovn.org/
 Version: 20.12.0
-Release: 135%{?commit0:.%{date}git%{shortcommit0}}%{?dist}
+Release: 161%{?commit0:.%{date}git%{shortcommit0}}%{?dist}
 Provides: openvswitch%{pkgver}-ovn-common = %{?epoch:%{epoch}:}%{version}-%{release}
 Obsoletes: openvswitch%{pkgver}-ovn-common < 2.11.0-1
 
@@ -62,8 +62,8 @@ License: ASL 2.0 and LGPLv2+ and SISSL
 # Always pull an upstream release, since this is what we rebase to.
 Source: https://github.com/ovn-org/ovn/archive/v%{version}.tar.gz#/ovn-%{version}.tar.gz
 
-%define ovscommit ac85cdb38c1f33e7952bc4c0347d6c7873fb56a1
-%define ovsshortcommit ac85cdb
+%define ovscommit e6ad4d8d9c9273f226ec9a993b64fccfb50bdf4c
+%define ovsshortcommit e6ad4d8
 
 Source10: https://github.com/openvswitch/ovs/archive/%{ovscommit}.tar.gz#/openvswitch-%{ovsshortcommit}.tar.gz
 %define ovsdir ovs-%{ovscommit}
@@ -123,6 +123,7 @@ BuildRequires: python3-pyOpenSSL
 %if %{with libcapng}
 BuildRequires: libcap-ng libcap-ng-devel
 %endif
+BuildRequires: tcpdump
 
 Requires: hostname openssl iproute module-init-tools
 
@@ -272,7 +273,7 @@ rm -f $RPM_BUILD_ROOT/%{_bindir}/ovn-docker-overlay-driver \
 %if %{with check}
     touch resolv.conf
     export OVS_RESOLV_CONF=$(pwd)/resolv.conf
-    if ! make check TESTSUITEFLAGS='%{_smp_mflags} -k ovn'; then
+    if ! make check TESTSUITEFLAGS='%{_smp_mflags}'; then
         cat tests/testsuite.log
         if ! make check TESTSUITEFLAGS='--recheck'; then
             cat tests/testsuite.log
@@ -526,6 +527,110 @@ fi
 %{_unitdir}/ovn-controller-vtep.service
 
 %changelog
+* Tue Jul 27 2021 Mark Michelson <mmichels@redhat.com> - 20.12.0-161
+- redhat: Include tcpdump as a dependency for `make check`
+  [261782c85c119da5c6fb0cf349b57c07c35b874f]
+
+* Tue Jul 27 2021 Gerrit Code Review <gerrit2@gerrit.host.prod.eng.bos.redhat.com> - 20.12.0-160
+- Merge "redhat: Don't specify "ovn" keyword when running tests." into ovn2.13
+  [774cd8e9381cd896d481e609ccc7ed4d95dda3ab]
+
+* Tue Jul 27 2021 Dumitru Ceara <dceara@redhat.com> - 20.12.0-159
+- ovn.at: Fix "Symmetric IPv6 ECMP reply flows" test.
+  [415ecc46acec1b6e49ea67bc69062b98e54c5d18]
+
+* Tue Jul 27 2021 Dumitru Ceara <dceara@redhat.com> - 20.12.0-158
+- ovs: Include all-zero IP SNAT capability detection. (#1939676)
+  [5cef68f5c08181ad136a0b6d3a5a054a9ac8104e]
+
+* Tue Jul 27 2021 Dumitru Ceara <dceara@redhat.com> - 20.12.0-157
+- ovn-controller: Handle DNAT/no-NAT conntrack tuple collisions. (#1939676)
+  [80e66ddce15fcb3787861ba5c57d1858cf17bfda]
+
+* Tue Jul 27 2021 Dumitru Ceara <dceara@redhat.com> - 20.12.0-156
+- ovn-controller: Detect OVS datapath capabilities.
+  [c3de566045fe0b1ac37f24ed9b753e6c263917d4]
+
+* Tue Jul 27 2021 Dumitru Ceara <dceara@redhat.com> - 20.12.0-155
+- system-ovn.at: Use ADD_BR macro instead of bare ovs-vsctl.
+  [18b6c60886df27f9b6fdcee1ed75f7093ddc68d1]
+
+* Tue Jul 27 2021 Dumitru Ceara <dceara@redhat.com> - 20.12.0-154
+- ovs: Include ovs-vswitchd segfault fixes.
+  [fe0a9da79a3446cc7e50186d46a4ffb81763790e]
+
+* Tue Jul 27 2021 Dumitru Ceara <dceara@redhat.com> - 20.12.0-153
+- Disable logging to the console from ovstest.
+  [74116e31cea961275d1a95af8c4481eeaca46e22]
+
+* Tue Jul 27 2021 Dumitru Ceara <dceara@redhat.com> - 20.12.0-152
+- Don't suppress localport traffic directed to external port (#1974062)
+  [b2a5784086b70f28055c6d0e9e5a20f5fdcb0a19]
+
+* Tue Jul 27 2021 Dumitru Ceara <dceara@redhat.com> - 20.12.0-151
+- Revert "Don't suppress localport traffic directed to external port"
+  [ea137784242612759b9b1d7e70ae670ee3463b06]
+
+* Mon Jul 26 2021 Lorenzo Bianconi <lorenzo.bianconi@redhat.com> - 20.12.0-150
+- northd: do not centralize traffic for unclaimed virtual ports
+  [6653a6f7592073642afa015d93f9ebbe54197450]
+
+* Fri Jul 16 2021 Mark Michelson <mmichels@redhat.com> - 20.12.0-149
+- Don't suppress localport traffic directed to external port (#1974062)
+  [00db835727e7dca92056a5ade04eb5985b56659a]
+
+* Fri Jul 09 2021 Mark Michelson <mmichels@redhat.com> - 20.12.0-148
+- northd: Flood ARPs to routers for "unreachable" addresses.
+  [e81814f755a6fc30d84c6fa5f5fa5060b266b804]
+
+* Fri Jul 09 2021 Mark Michelson <mmichels@redhat.com> - 20.12.0-147
+- northd: Add options to automatically add routes for NATs and LBs.
+  [86348583c04e568725ac26224938828b202c8d12]
+
+* Fri Jul 09 2021 Mark Michelson <mmichels@redhat.com> - 20.12.0-146
+- northd: Add IP routing and ARP resolution flows for NAT/LB addresses.
+  [8bb2ff7b816f0e5171e65e3e5bc223aac45c8f3d]
+
+* Fri Jul 09 2021 Mark Michelson <mmichels@redhat.com> - 20.12.0-145
+- northd: Factor peer retrieval into its own function.
+  [1b3ccc18c502c919b79de0dca6f5e51b6bb218ba]
+
+* Fri Jul 09 2021 Mark Michelson <mmichels@redhat.com> - 20.12.0-144
+- northd: Precompute load balancer IP sets. (#1962338)
+  [679d4836a2649b9cc4720655d85ccd56d98b4820]
+
+* Fri Jul 09 2021 Mark Michelson <mmichels@redhat.com> - 20.12.0-143
+- northd: Consolidate load balancer healthcheck/svc code.
+  [6c57185cf0597493248d3cf0b50b457a6ec61d8f]
+
+* Fri Jul 09 2021 Mark Michelson <mmichels@redhat.com> - 20.12.0-142
+- lb: Remove hairpin_snat_ips from northd load balancers.
+  [db838be1be2e10ade3d19a4630ccfdbc21be8c94]
+
+* Fri Jul 09 2021 Mark Michelson <mmichels@redhat.com> - 20.12.0-141
+- northd: Swap src and dst eth addresses in router egress loop.
+  [cd8e18cf0bd5acac5a08637a063f56d6045e1d2d]
+
+* Wed Jun 09 2021 Fabrizio D'Angelo <fdangelo@redhat.com> - 20.12.0-140
+- ovn-northd: Fix IPv6 ECMP symmetric reply flows (#1959008)
+  [d75df45c02ae675d2d3f4ea0375313e45bb3a71d]
+
+* Wed Jun 09 2021 Fabrizio D'Angelo <fdangelo@redhat.com> - 20.12.0-139
+- Revert "ovn-northd: Fix IPv6 ECMP symmetric reply flows"
+  [08aa6c14a6bf11ce0877343430dca6171bbd7283]
+
+* Tue Jun 08 2021 Fabrizio D'Angelo <fdangelo@redhat.com> - 20.12.0-138
+- ovn-northd: Fix IPv6 ECMP symmetric reply flows (#1959008)
+  [c5c3468186820a56d09b294b02f8c751e891921c]
+
+* Tue Jun 08 2021 Fabrizio D'Angelo <fdangelo@redhat.com> - 20.12.0-137
+- ovn-nb.xml: Fix typo
+  [f60d4cda070c4bccbea53c2736a5474e3d95c6b7]
+
+* Thu Jun 03 2021 Mark Michelson <mmichels@redhat.com> - 20.12.0-136
+- tests: Fix inconsistent "ACL Conjunction" test.
+  [c6861168d5f8ca3fb96ddd5797bd60ee53900a55]
+
 * Thu May 27 2021 Dumitru Ceara <dceara@redhat.com> - 20.12.0-135
 - if-status: Add OVS interface status management module. (#1952846)
   [ddfe75df4b14b512867c588572b10d35ea0b50ca]
