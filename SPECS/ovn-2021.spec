@@ -50,8 +50,8 @@ Name: %{pkgname}
 Summary: Open Virtual Network support
 Group: System Environment/Daemons
 URL: http://www.ovn.org/
-Version: 21.06.0
-Release: 29%{?commit0:.%{date}git%{shortcommit0}}%{?dist}
+Version: 21.12.0
+Release: 11%{?commit0:.%{date}git%{shortcommit0}}%{?dist}
 Provides: openvswitch%{pkgver}-ovn-common = %{?epoch:%{epoch}:}%{version}-%{release}
 Obsoletes: openvswitch%{pkgver}-ovn-common < 2.11.0-1
 
@@ -62,8 +62,8 @@ License: ASL 2.0 and LGPLv2+ and SISSL
 # Always pull an upstream release, since this is what we rebase to.
 Source: https://github.com/ovn-org/ovn/archive/v%{version}.tar.gz#/ovn-%{version}.tar.gz
 
-%define ovscommit e6ad4d8d9c9273f226ec9a993b64fccfb50bdf4c
-%define ovsshortcommit e6ad4d8
+%define ovscommit 91e1ff5dde396fbcc8623ac0726066e970e6de15
+%define ovsshortcommit 91e1ff5
 
 Source10: https://github.com/openvswitch/ovs/archive/%{ovscommit}.tar.gz#/openvswitch-%{ovsshortcommit}.tar.gz
 %define ovsdir ovs-%{ovscommit}
@@ -85,7 +85,7 @@ Source504: arm64-armv8a-linuxapp-gcc-config
 Source505: ppc_64-power8-linuxapp-gcc-config
 Source506: x86_64-native-linuxapp-gcc-config
 
-Patch:     ovn-%{version}.patch
+Patch:     %{pkgname}.patch
 
 # FIXME Sphinx is used to generate some manpages, unfortunately, on RHEL, it's
 # in the -optional repository and so we can't require it directly since RHV
@@ -116,7 +116,7 @@ BuildRequires: unbound-devel
 
 # make check dependencies
 BuildRequires: procps-ng
-%if 0%{?rhel} > 7 || 0%{?fedora}
+%if 0%{?rhel} == 8 || 0%{?fedora}
 BuildRequires: python3-pyOpenSSL
 %endif
 BuildRequires: tcpdump
@@ -477,6 +477,7 @@ fi
 %{_bindir}/ovn-sbctl
 %{_bindir}/ovn-trace
 %{_bindir}/ovn-detrace
+%{_bindir}/ovn_detrace.py
 %{_bindir}/ovn-appctl
 %{_bindir}/ovn-ic-nbctl
 %{_bindir}/ovn-ic-sbctl
@@ -527,133 +528,43 @@ fi
 %{_unitdir}/ovn-controller-vtep.service
 
 %changelog
-* Tue Sep 14 2021 Ilya Maximets <i.maximets@ovn.org> - 21.06.0-29
-- ovn-northd: Avoid verification of NB_Global.options if nothing changed.
-  [Gerrit: 50dc6ec9b9d1312caf2d6f9d19cf19d6bc73e3f3]
-  [Upstream: 27064c554fe6a3dfe4dd5800e884eec70cd3d793]
-
-* Tue Sep 14 2021 Ilya Maximets <i.maximets@ovn.org> - 21.06.0-28
-- ovn-northd: Fix update of a mac prefix.
-  [Gerrit: ea2eb903d7220c01931c7e05f53dad8a84f0a715]
-  [Upstream: b6bf5e99b5a76c9a9df83896c2d1e40e3c5f4471]
-
-* Thu Sep 02 2021 Mohammad Heib <mheib@redhat.com> - 21.06.0-27
-- ovn-nbctl: Monitor nb_cfg to detect and handle potential overflows (#1979774)
-  [Gerrit: 5a7342c8f1340e5739a8bceb2d3a81a07b371d1d]
-  [Upstream: b1a07090740ac9a29e4a2475ad07bf9c37991b43]
-
-* Mon Aug 30 2021 Numan Siddique <nusiddiq@redhat.com> - 21.06.0-26
-- Revert "Revert features detection and zero-snat patches."
-  [Gerrit: 666d6640be7155ca0b0bc12b0d5af626090e0375]
+* Thu Jan 06 2022 Dumitru Ceara <dceara@redhat.com> - 21.12.0-11
+- pinctrl: Avoid misaligned access to ovs_ra_msg.
+  [Gerrit: 290523cdfadc5cb401939cc21c1f8de66a6b79b2]
   [Upstream: N/A]
 
-* Mon Aug 30 2021 Mark Michelson <mmichels@redhat.com> - 21.06.0-25
-- Revert features detection and zero-snat patches. (#1992705)
-  [Gerrit: 8f5c081c322a25576aea1cc7d2f5d996f5804196]
+* Thu Jan 06 2022 Dumitru Ceara <dceara@redhat.com> - 21.12.0-10
+- pinctrl: Avoid misaligned access to controller_event_opt_header.
+  [Gerrit: 2280d3a3f63e026657564f34793b9143323afaf6]
   [Upstream: N/A]
 
-* Wed Aug 25 2021 Lorenzo Bianconi <lorenzo.bianconi@redhat.com> - 21.06.0-24
-- northd: allow to configure routes with no nexthop
-  [Gerrit: c86436ca8edbb7c4cdf3b965269792c51592c385]
-  [Upstream: c0085228893e7bf07190fcccf50cf588b028edaa]
-
-* Wed Aug 25 2021 Lorenzo Bianconi <lorenzo.bianconi@redhat.com> - 21.06.0-23
-- nbctl: validate outport in nbctl_lr_route_add
-  [Gerrit: ddccb1dbaf54c78c810d4d32da6d96197cc16caf]
-  [Upstream: d866959ba6ea066f88558071eda9943258ee7fa7]
-
-* Wed Aug 18 2021 Lorenzo Bianconi <lorenzo.bianconi@redhat.com> - 21.06.0-22
-- controller: run ipv6_pd only on a proper controller for l3gateway mode
-  [Gerrit: 11d6a1bac2e38a81646271c127b602533a3f9dc4]
-  [Upstream: b8b24398657e5bb82dcbdb5ce55a74e261e30767]
-
-* Wed Aug 18 2021 Lorenzo Bianconi <lorenzo.bianconi@redhat.com> - 21.06.0-21
-- controller: ipv6_pd: properly update ipv6_ra_pd_list pb option in sb db
-  [Gerrit: 55ec986ed1a506e3c149c5a7d69fdd661970d777]
-  [Upstream: 9704cfe54dc2a0a6752139d07bb9f563e7e27aae]
-
-* Wed Aug 18 2021 Lorenzo Bianconi <lorenzo.bianconi@redhat.com> - 21.06.0-20
-- controller: add ipv6_pd debug messages
-  [Gerrit: 969495b1f078b8e52fb2c1b1b53bb561c8f66d22]
-  [Upstream: c3afcb44846116fd6e311ca9a250a46dbff6b2a8]
-
-* Fri Aug 06 2021 Lorenzo Bianconi <lorenzo.bianconi@redhat.com> - 21.06.0-19
-- northd: do not configure ECMP routes with wrong next-hop
-  [Gerrit: c8b215179d2408ce1d1e0dd6569f72a3c7e5724d]
-  [Upstream: 9cd64780d89c4acd2ae0c12693be66962ada97cd]
-
-* Tue Jul 27 2021 Numan Siddique <numans@ovn.org> - 21.06.0-18
-- ovn-controller: Split logical flow and physical flow processing. (#1986484)
-  [Gerrit: 6e1e90064ad1f5769fdc96e3b735ee236c30b7e2]
-  [Upstream: ceb12c9190a124c70bc938e8e1bea17612b498be]
-
-* Tue Jul 27 2021 Dumitru Ceara <dceara@redhat.com> - 21.06.0-17
-- ovn.at: Fix "Symmetric IPv6 ECMP reply flows" test.
-  [Gerrit: 801f6c69c3bb45f981135ac6c197fdbd3f18118d]
-  [Upstream: 4e6c498068dc4fa9546d3661f78f0a42e99c74bb]
-
-* Tue Jul 27 2021 Dumitru Ceara <dceara@redhat.com> - 21.06.0-16
-- ovn-controller: Handle DNAT/no-NAT conntrack tuple collisions. (#1939676)
-  [Gerrit: abfd62cb228b7d311ae7cae18adfe9cfcf68affc]
-  [Upstream: 58683a4271e6a885f2f2aea27f3df88e69a5c388]
-
-* Tue Jul 27 2021 Dumitru Ceara <dceara@redhat.com> - 21.06.0-15
-- ovn-controller: Detect OVS datapath capabilities.
-  [Gerrit: ca1df0396e6e6eb016c3cad82db7c49cc05ec99a]
-  [Upstream: 56e2cd3a2f06b79b7d57cc8637fc0d258652aff5]
-
-* Mon Jul 26 2021 Lorenzo Bianconi <lorenzo.bianconi@redhat.com> - 21.06.0-14
-- northd: do not centralize traffic for unclaimed virtual ports
-  [Gerrit: 5b6826906a76779b527d72d1c49d211ce492e62e]
+* Thu Jan 06 2022 Dumitru Ceara <dceara@redhat.com> - 21.12.0-9
+- pinctrl: Ensure packet headers are properly aligned for ICMP errors.
+  [Gerrit: ca764d60c6cfd4e7121b15faf6ca3a026928da4e]
   [Upstream: N/A]
 
-* Thu Jul 15 2021 Ihar Hrachyshka <ihrachys@redhat.com> - 21.06.0-13
-- Don't suppress localport traffic directed to external port (#1974062)
-  [Gerrit: 330e6e7400e1d5e4e6ef4fc6446eeaa945ac6a13]
-  [Upstream: 1148580290d0ace803f20aeaa0241dd51c100630]
+* Thu Jan 06 2022 Dumitru Ceara <dceara@redhat.com> - 21.12.0-8
+- pinctrl: Ensure aligned accesses when processing DNS.
+  [Gerrit: 67829e142dcc71b1f8e4f01aab9e73333420a76f]
+  [Upstream: N/A]
 
-* Thu Jul 15 2021 Dumitru Ceara <dceara@redhat.com> - 21.06.0-12
-- northd: Fix multicast table full comparison. (#1979870)
-  [Gerrit: 38f44df1b8a0ed1ebb86183de29d9e5c3423abdb]
-  [Upstream: 969c98d7297b526c704c6fd2a7138f584f9ad577]
+* Thu Jan 06 2022 Dumitru Ceara <dceara@redhat.com> - 21.12.0-7
+- pinctrl: Ensure no misaligned accesses for SCTP packets.
+  [Gerrit: b5083fdb4dce839fe70ce5e1c059f11c917105f4]
+  [Upstream: N/A]
 
-* Thu Jul 15 2021 Dumitru Ceara <dceara@redhat.com> - 21.06.0-11
-- northd-ddlog: Fix IP family match for DNAT flows.
-  [Gerrit: 518ea2e15df2c77fc19afe74b68d616983638743]
-  [Upstream: 38467229905bdf09a3afa325eaa7a98183f44c72]
+* Thu Jan 06 2022 Dumitru Ceara <dceara@redhat.com> - 21.12.0-6
+- pinctrl: Ensure proper alignment when using pinctrl_compose_ipv*().
+  [Gerrit: 31e933469d862915b8c83131f72728fe32ecac51]
+  [Upstream: N/A]
 
-* Thu Jul 15 2021 Ihar Hrachyshka <ihrachys@redhat.com> - 21.06.0-10
-- Disable ARP/NA responders for vlan-passthru switches
-  [Gerrit: 56fbcfaf71d9a6df0b4cdee583c8d17ca7a82aab]
-  [Upstream: ea57f666f6eef1eb1d578f0e975baa14c5d23ec9]
+* Thu Jan 06 2022 Dumitru Ceara <dceara@redhat.com> - 21.12.0-5
+- physical: Add remote parent ports to OFTABLE_REMOTE_OUTPUT flows. (#2036970)
+  [Gerrit: 627b25bd14085a78f1f9611f2a218ce639515e26]
+  [Upstream: e101e45f355a91e277630243e64897f91f13f8bc]
 
-* Thu Jul 15 2021 Ben Pfaff <blp@ovn.org> - 21.06.0-9
-- tests: Fix "vlan traffic for external network with distributed..."
-  [Gerrit: ca26e77c4206a39ae6eab4a1d430ef04b726b640]
-  [Upstream: 5453cc8ca5535e3f33d1b191929e1a3c9ad30f20]
-
-* Thu Jul 15 2021 Dumitru Ceara <dceara@redhat.com> - 21.06.0-8
-- ovn-controller: Fix port group I-P when they contain non-vif ports.
-  [Gerrit: 3c7f29238c889b248155cbb2c866c0adbf8b46c1]
-  [Upstream: 1bb32e0f8146d7f4fff84af5e3d2836ebe939e04]
-
-* Thu Jul 15 2021 Numan Siddique <numans@ovn.org> - 21.06.0-7
-- system-tests: Fix the test file.
-  [Gerrit: 85337cec3f2e5967a14afc5a552ac17dff6c15f6]
-  [Upstream: 9c1978300fa12709e01df07ed8403d8ad43f61fb]
-
-* Thu Jul 15 2021 Mark Michelson <mmichels@redhat.com> - 21.06.0-6
-- northd: Swap src and dst eth addresses in router egress loop.
-  [Gerrit: 86207fcac41b639d14de05e1b0965ad9d8293218]
-  [Upstream: 9be470dc69daf16ac1fbbe13cc295f46862226ad]
-
-* Tue Jun 29 2021 Han Zhou <hzhou@ovn.org> - 21.06.0-5
-- ovn.at: Fix test "virtual ports -- ovn-northd-ddlog".
-  [Gerrit: d61cfca4cadca33e598ba1a23cfdbe81a72d3501]
-  [Upstream: 9e3404e03620f183adc4f05db13bf5a38618b757]
-
-* Fri Jun 18 2021 Mark Michelson <mmichels@redhat.com> - 21.06.0-4
-- Prepare for 21.06.1.
-  [Gerrit: 9ae4001f70b4a828018a55a36a1b228f4846b624]
+* Wed Dec 22 2021 Mark Michelson <mmichels@redhat.com> - 21.12.0-4
+- Prepare for 21.12.1.
+  [Gerrit: 9c67f93b92d9864ac0e06dd3d96e8172441343c3]
   [Upstream: N/A]
 
