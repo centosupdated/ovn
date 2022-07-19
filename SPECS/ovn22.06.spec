@@ -12,7 +12,7 @@
 # This defines the base package name's version.
 
 %define pkgver 2.13
-%define pkgname ovn22.03
+%define pkgname ovn22.06
 
 # If libcap-ng isn't available and there is no need for running OVS
 # as regular user, specify the '--without libcapng'
@@ -50,8 +50,8 @@ Name: %{pkgname}
 Summary: Open Virtual Network support
 Group: System Environment/Daemons
 URL: http://www.ovn.org/
-Version: 22.03.0
-Release: 22%{?commit0:.%{date}git%{shortcommit0}}%{?dist}
+Version: 22.06.0
+Release: 16%{?commit0:.%{date}git%{shortcommit0}}%{?dist}
 Provides: openvswitch%{pkgver}-ovn-common = %{?epoch:%{epoch}:}%{version}-%{release}
 Obsoletes: openvswitch%{pkgver}-ovn-common < 2.11.0-1
 
@@ -62,8 +62,8 @@ License: ASL 2.0 and LGPLv2+ and SISSL
 # Always pull an upstream release, since this is what we rebase to.
 Source: https://github.com/ovn-org/ovn/archive/v%{version}.tar.gz#/ovn-%{version}.tar.gz
 
-%define ovscommit ba159ee0f97ed770c244cd6710d34fe20595541d
-%define ovsshortcommit ba159ee
+%define ovscommit 6f24c2bc769afde0a390ce344de1a7d9c592e5a6
+%define ovsshortcommit 6f24c2b
 
 Source10: https://github.com/openvswitch/ovs/archive/%{ovscommit}.tar.gz#/openvswitch-%{ovsshortcommit}.tar.gz
 %define ovsdir ovs-%{ovscommit}
@@ -173,11 +173,7 @@ Obsoletes: openvswitch%{pkgver}-ovn-vtep < 2.11.0-1
 OVN vtep controller
 
 %prep
-%if 0%{?commit0:1}
-%autosetup -n ovn-%{commit0} -a 10 -p 1
-%else
 %autosetup -n ovn-%{version} -a 10 -p 1
-%endif
 
 %build
 %if 0%{?commit0:1}
@@ -528,98 +524,68 @@ fi
 %{_unitdir}/ovn-controller-vtep.service
 
 %changelog
-* Tue Apr 26 2022 Adrian Moreno <amorenoz@redhat.com> - 22.03.0-22
-- parallel-hmap: rewrite iterator using multivar helpers
-[Gerrit: 3da85a6660776548ddafaa9759b260b0dac38b4b]
-[Upstream: 3da85a6660776548ddafaa9759b260b0dac38b4b]
+* Fri Jul 01 2022 Mark Michelson <mmichels@redhat.com> - 22.06.0-16
+- ovs: Bump submodule to newer version (#2102618)
+[Gerrit: 5593044a8be0d2ce730e4890cf213ee760916889]
+[Upstream: 5593044a8be0d2ce730e4890cf213ee760916889]
 
-* Tue Apr 26 2022 Adrian Moreno <amorenoz@redhat.com> - 22.03.0-21
-- treewide: bump ovs and fix problematic loops
-[Gerrit: 985ef4580ac6558859e104bad6fd5e2a68af79f7]
-[Upstream: 985ef4580ac6558859e104bad6fd5e2a68af79f7]
+* Wed Jun 29 2022 Ihar Hrachyshka <ihrachys@redhat.com> - 22.06.0-15
+- tests: add multi-chassis keyword to relevant test cases
+[Gerrit: 4bdade3593ae3c6604822716d22ab04b0af962da]
+[Upstream: 4bdade3593ae3c6604822716d22ab04b0af962da]
 
-* Tue Apr 26 2022 Mark Michelson <mmichels@redhat.com> - 22.03.0-20
-- Get OVS branch updated to proper base version for upcoming changes.
-[Gerrit: 367051dacab28dbe875aba9e1920b5693cf284c3]
-[Upstream: 367051dacab28dbe875aba9e1920b5693cf284c3]
+* Wed Jun 29 2022 Lorenzo Bianconi <lorenzo.bianconi@redhat.com> - 22.06.0-14
+- northd: add condition for stateless nat drop flow in S_ROUTER_IN_GW_REDIRECT pipeline (#2094980)
+[Gerrit: 9885154fc41005dbb8fbbdca9e3a38d892870f53]
+[Upstream: 9885154fc41005dbb8fbbdca9e3a38d892870f53]
 
-* Mon Apr 25 2022 Numan Siddique <numans@ovn.org> - 22.03.0-19
-- ovn-northd: Add flow to use eth.src if nd.tll is 0 in put_nd() action. (#2078026)
-[Gerrit: bd0ee4c1103ca5eaf834e48093205cacddaadf31]
-[Upstream: 80187a8031b6abe01fb23657a9bed2372ae23af5]
+* Wed Jun 29 2022 Ales Musil <amusil@redhat.com> - 22.06.0-13
+- northd.c: Add flow to skip put_nd action if ip6.src or nd.sll is 0
+[Gerrit: c5596102cb84e22086d7807b31cbe5c9e893ac38]
+[Upstream: 0a4bc2075f7df1bb38338cde1973c931aa5e1942]
 
-* Thu Apr 21 2022 Ihar Hrachyshka <ihrachys@redhat.com> - 22.03.0-18
-- Stop sending garps when binding not bound to chassis
-[Gerrit: 65088824dbca07dfdf3402d1775d3af76a304ef4]
-[Upstream: 65088824dbca07dfdf3402d1775d3af76a304ef4]
+* Wed Jun 29 2022 Terry Wilson <twilson@redhat.com> - 22.06.0-12
+- Allow arbitrary args to be passed to called binary
+[Gerrit: 849106f6ee75d7b1ff990763325d41d45c843a64]
+[Upstream: 849106f6ee75d7b1ff990763325d41d45c843a64]
 
-* Thu Apr 21 2022 Ales Musil <amusil@redhat.com> - 22.03.0-17
-- pinctrl.c: Send GARP only on chassis atached to l3gw (#2062580)
-[Gerrit: 77ec310dda51c78c1897011ba851612787fcc6c6]
-[Upstream: 77ec310dda51c78c1897011ba851612787fcc6c6]
+* Mon Jun 27 2022 Ihar Hrachyshka <ihrachys@redhat.com> - 22.06.0-11
+- tests: ovn-nbctl dump-flows -> ovn-sbctl dump-flows
+[Gerrit: 656a91b6b5cd9d9e48b8e938fcffb81ead2d9fda]
+[Upstream: 656a91b6b5cd9d9e48b8e938fcffb81ead2d9fda]
 
-* Sun Apr 17 2022 Lorenzo Bianconi <lorenzo.bianconi@redhat.com> - 22.03.0-16
-- system-ovn: fix CoPP test failures (#2073060)
-[Gerrit: 388446ff27650773716ebcbc332424b1bf82bad1]
-[Upstream: e922c05dbb0c0ca70c98bd0b24833248ff5d458b]
+* Mon Jun 27 2022 Ihar Hrachyshka <ihrachys@redhat.com> - 22.06.0-10
+- Fix memleak in ovn-nbctl when args can't be parsed
+[Gerrit: 70b360325c13f399835b1f5c7ac0c0acd4832773]
+[Upstream: 70b360325c13f399835b1f5c7ac0c0acd4832773]
 
-* Wed Apr 13 2022 Han Zhou <hzhou@ovn.org> - 22.03.0-15
-- ofctrl.c: Check installed flow when merging tracked flow changes. (#2071272)
-[Gerrit: 92cdada0e150e937e19f52c98a0c6a6dba7a84e0]
-[Upstream: 9c6d285ef2a65aef032cd60f9a9fe16cad7c4222]
+* Mon Jun 20 2022 Ihar Hrachyshka <ihrachys@redhat.com> - 22.06.0-9
+- Implement RARP activation strategy for ports
+[Gerrit: c75ddaf804cc8ea8499706430b438ae53f2f1224]
+[Upstream: ee20c48c2f5ce9d512adfcbea3ee300f8bb09625]
 
-* Mon Apr 11 2022 Xavier Simonart <xsimonar@redhat.com> - 22.03.0-14
-- northd: avoid writing to IDL in parallel when using northd parallelization
-[Gerrit: 6410cb7906121bf2ebec3698d53bcfcb580ca4f6]
-[Upstream: 741a135fa1db9e10b725d4b69c6da455f732b89b]
+* Tue Jun 14 2022 Ihar Hrachyshka <ihrachys@redhat.com> - 22.06.0-8
+- Fix pidfile_is_running when $cmd is not passed
+[Gerrit: 44e047d6f1be5ae4f564e82a928cf1f08f1908ef]
+[Upstream: 6e57adfe5a35fc36ef290c6e9ae7e616f73cd3d2]
 
-* Thu Apr 07 2022 Mohammad Heib <mheib@redhat.com> - 22.03.0-13
-- controller/pinctrl: avoid accessing invalid memory (#2052945)
-[Gerrit: 55a0ab5d2971daaf22e3d935f623bf7548a3df98]
-[Upstream: 6bc6002601ea161a287bcf53524e9282ab97c31b]
+* Thu Jun 09 2022 Ihar Hrachyshka <ihrachys@redhat.com> - 22.06.0-7
+- Lock pinctrl_mutex for pinctrl_wait
+[Gerrit: 6e36ad7a52ec4e6443ccb3185bda6421cdf6747e]
+[Upstream: 6e36ad7a52ec4e6443ccb3185bda6421cdf6747e]
 
-* Thu Apr 07 2022 Xavier Simonart <xsimonar@redhat.com> - 22.03.0-12
-- northd: avoid snat on reply packets (#2061593)
-[Gerrit: be49d5145e10b1e4a525eed3b12d7ffb7818f2d1]
-[Upstream: 8b3e1afc30f3cf0ef9857fdc68f619b6fbed10dc]
+* Thu Jun 09 2022 Terry Wilson <twilson@redhat.com> - 22.06.0-6
+- Ensure pid belongs to ovsdb-server in ovn-ctl
+[Gerrit: d0847f56913245c19a33e087f730c084ca674c83]
+[Upstream: d0847f56913245c19a33e087f730c084ca674c83]
 
-* Wed Apr 06 2022 Vladislav Odintsov <odivlad@gmail.com> - 22.03.0-11
-- vtep: correctly bring vtep lport up in SBDB
-[Gerrit: 655c3aa74d45791b0de5548c787ee24a147f2456]
-[Upstream: b35c98c923f4972198f741ff1d2b28671d6ff50d]
+* Thu Jun 09 2022 Terry Wilson <twilson@redhat.com> - 22.06.0-5
+- Handle re-used pids in pidfile_is_running
+[Gerrit: 98e7d4b3675b237c770763377382075ac08c64ba]
+[Upstream: 98e7d4b3675b237c770763377382075ac08c64ba]
 
-* Wed Apr 06 2022 Lorenzo Bianconi <lorenzo.bianconi@redhat.com> - 22.03.0-10
-- controller: properly remove qos policy meters
-[Gerrit: a814b865fbec460c91f9b5037d936b9d518c7a2f]
-[Upstream: 1e1d75c725a3445a853dd792b28ff02bb3ab1218]
-
-* Wed Mar 30 2022 Mark Michelson <mmichels@redhat.com> - 22.03.0-9
-- tests: Make "check CoPP config" more reliable.
-[Gerrit: 93e21802ac27ed29f2a4daf58a10912ebd581db5]
-[Upstream: 93e21802ac27ed29f2a4daf58a10912ebd581db5]
-
-* Tue Mar 29 2022 Dumitru Ceara <dceara@redhat.com> - 22.03.0-8
-- inc-proc-eng: Properly log recompute reason.
-[Gerrit: 3b07a5db4abd921a87b6fdfb851cf27e6975b079]
-[Upstream: 3b07a5db4abd921a87b6fdfb851cf27e6975b079]
-
-* Thu Mar 24 2022 Mark Michelson <mmichels@redhat.com> - 22.03.0-7
-- NEWS: Update the 22.03.0 release date.
-[Gerrit: e62886efda51adadd6c01c4e7ee0bbd97994216c]
-[Upstream: e62886efda51adadd6c01c4e7ee0bbd97994216c]
-
-* Thu Mar 24 2022 Vladislav Odintsov <odivlad@gmail.com> - 22.03.0-6
-- rhel: fix logrotate user config option
-[Gerrit: 135310cae98e84a637f13e99439566846debcb29]
-[Upstream: e8800ddd9e919e2ffc9d8c5c9ab27f0a5a6ec2e5]
-
-* Thu Mar 17 2022 Dumitru Ceara <dceara@redhat.com> - 22.03.0-5
-- northd: Properly warn for NAT on LR with multiple gw ports.
-[Gerrit: 622d15d078178e854027358d5130690edbe75a4c]
-[Upstream: b8194738c99ee09ad6d4762a3c999e04d58d1a0f]
-
-* Fri Mar 11 2022 Mark Michelson <mmichels@redhat.com> - 22.03.0-4
-- Prepare for 22.03.1.
-[Gerrit: b3d273f73c4aa8d246e652f1fb505779d3828c5b]
-[Upstream: b3d273f73c4aa8d246e652f1fb505779d3828c5b]
+* Fri Jun 03 2022 Mark Michelson <mmichels@redhat.com> - 22.06.0-4
+- Prepare for 22.06.1.
+[Gerrit: 437dc3a01266d7f128bba532c674c5827af1bd6f]
+[Upstream: 437dc3a01266d7f128bba532c674c5827af1bd6f]
 
