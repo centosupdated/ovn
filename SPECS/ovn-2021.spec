@@ -51,7 +51,7 @@ Summary: Open Virtual Network support
 Group: System Environment/Daemons
 URL: http://www.ovn.org/
 Version: 21.12.0
-Release: 46%{?commit0:.%{date}git%{shortcommit0}}%{?dist}
+Release: 82%{?commit0:.%{date}git%{shortcommit0}}%{?dist}
 Provides: openvswitch%{pkgver}-ovn-common = %{?epoch:%{epoch}:}%{version}-%{release}
 Obsoletes: openvswitch%{pkgver}-ovn-common < 2.11.0-1
 
@@ -62,8 +62,8 @@ License: ASL 2.0 and LGPLv2+ and SISSL
 # Always pull an upstream release, since this is what we rebase to.
 Source: https://github.com/ovn-org/ovn/archive/v%{version}.tar.gz#/ovn-%{version}.tar.gz
 
-%define ovscommit 498cedc483f3239c839c55b4d9f2261b61fb6ace
-%define ovsshortcommit 498cedc
+%define ovscommit 45ecaa9e574d63496e54a4093128302e2c2e10d0
+%define ovsshortcommit 45ecaa9
 
 Source10: https://github.com/openvswitch/ovs/archive/%{ovscommit}.tar.gz#/openvswitch-%{ovsshortcommit}.tar.gz
 %define ovsdir ovs-%{ovscommit}
@@ -528,6 +528,186 @@ fi
 %{_unitdir}/ovn-controller-vtep.service
 
 %changelog
+* Fri Jul 01 2022 Adrian Moreno <amorenoz@redhat.com> - 21.12.0-82
+- ovs: Bump submodule to newer version (#2102618)
+[Gerrit: 2c3ed6dba9ebeaab29072784e5f479bc2dcd6747]
+[Upstream: 2c3ed6dba9ebeaab29072784e5f479bc2dcd6747]
+
+* Wed Jun 29 2022 Lorenzo Bianconi <lorenzo.bianconi@redhat.com> - 21.12.0-81
+- northd: add condition for stateless nat drop flow in S_ROUTER_IN_GW_REDIRECT pipeline (#2094980)
+[Gerrit: 9b1666fc4c8865ce8520ed8791b858b817883825]
+[Upstream: 9b1666fc4c8865ce8520ed8791b858b817883825]
+
+* Mon Jun 27 2022 Xavier Simonart <xsimonar@redhat.com> - 21.12.0-80
+- northd: avoid snat on reply packets (#2061593)
+[Gerrit: 6c96b2fdb6bcb728fe32a8f7dced5880be1164b9]
+[Upstream: 8b3e1afc30f3cf0ef9857fdc68f619b6fbed10dc]
+
+* Mon Jun 27 2022 Ihar Hrachyshka <ihrachys@redhat.com> - 21.12.0-79
+- tests: ovn-nbctl dump-flows -> ovn-sbctl dump-flows
+[Gerrit: 8dbc5da61ae44f4666396f4fc254b7dcb8ed5d62]
+[Upstream: 8dbc5da61ae44f4666396f4fc254b7dcb8ed5d62]
+
+* Mon Jun 27 2022 Ihar Hrachyshka <ihrachys@redhat.com> - 21.12.0-78
+- Fix memleak in ovn-nbctl when args can't be parsed
+[Gerrit: 27d8c91524468e494a7cf45b19d857665acf1113]
+[Upstream: 27d8c91524468e494a7cf45b19d857665acf1113]
+
+* Tue Jun 14 2022 Ihar Hrachyshka <ihrachys@redhat.com> - 21.12.0-77
+- Fix pidfile_is_running when $cmd is not passed
+[Gerrit: cc3c32534ecb00d3547e41e75d2243bc57c7662b]
+[Upstream: 6e57adfe5a35fc36ef290c6e9ae7e616f73cd3d2]
+
+* Thu Jun 09 2022 Ihar Hrachyshka <ihrachys@redhat.com> - 21.12.0-76
+- Lock pinctrl_mutex for pinctrl_wait
+[Gerrit: a5fc01db2eea699887353a35ea17bf97ae9cc119]
+[Upstream: a5fc01db2eea699887353a35ea17bf97ae9cc119]
+
+* Thu Jun 09 2022 Terry Wilson <twilson@redhat.com> - 21.12.0-75
+- Ensure pid belongs to ovsdb-server in ovn-ctl
+[Gerrit: 4cb3f9d9940e936c72cead63023bb74fc84b2cad]
+[Upstream: 4cb3f9d9940e936c72cead63023bb74fc84b2cad]
+
+* Thu Jun 09 2022 Terry Wilson <twilson@redhat.com> - 21.12.0-74
+- Handle re-used pids in pidfile_is_running
+[Gerrit: ab7d5b978e4f944f6bd9438ab5749d902164e160]
+[Upstream: ab7d5b978e4f944f6bd9438ab5749d902164e160]
+
+* Fri Jun 03 2022 Mark Michelson <mmichels@redhat.com> - 21.12.0-73
+- Prepare for 21.12.3.
+[Gerrit: 1d8dc96261148db2df0daf3a1b32e16c64eb8882]
+[Upstream: 1d8dc96261148db2df0daf3a1b32e16c64eb8882]
+
+* Fri Jun 03 2022 Mark Michelson <mmichels@redhat.com> - 21.12.0-72
+- Set release date for 21.12.2.
+[Gerrit: effc3aa676c7bc2f204dda74410e05ea9c6fa9b4]
+[Upstream: effc3aa676c7bc2f204dda74410e05ea9c6fa9b4]
+
+* Fri Jun 03 2022 Dumitru Ceara <dceara@redhat.com> - 21.12.0-71
+- northd: Use ct_mark.blocked and ecmp_reply_port only when all chassis support it. (#2091565)
+[Gerrit: ad3b6566bccfb6bc2341fe215be6fb83748434fe]
+[Upstream: ad3b6566bccfb6bc2341fe215be6fb83748434fe]
+
+* Fri Jun 03 2022 Dumitru Ceara <dceara@redhat.com> - 21.12.0-70
+- northd: ovn-controller: Use ct_mark.natted only when ct_lb_mark is used.
+[Gerrit: 22f4cbb55131a453d3e23c86c3613b948a9f835d]
+[Upstream: 22f4cbb55131a453d3e23c86c3613b948a9f835d]
+
+* Wed Jun 01 2022 Dumitru Ceara <dceara@redhat.com> - 21.12.0-69
+- northd: Use ct_lb_mark only when all chassis support it. (#2091565)
+[Gerrit: 6069caef46a36e8c12b7fbc01f40841db5a17c4b]
+[Upstream: 3fd4db6]
+
+* Fri May 27 2022 Ales Musil <amusil@redhat.com> - 21.12.0-68
+- binding.c: Make sure that localport is removed from local datapath (#2076604)
+[Gerrit: 31834973214431fd658f9b2eb2102399afee2d3f]
+[Upstream: 321f13ea1281ce9d5c13a8f9b7a5efc0ca7b3cab]
+
+* Fri May 27 2022 Ales Musil <amusil@redhat.com> - 21.12.0-67
+- physical.c: Move localport remote output flow definition (#2076604)
+[Gerrit: 832afe772d2585c14db86a640bb2dd55b9958bde]
+[Upstream: 14e19ba2c885c30f0cc95d3b9bd74e87bbbc352a]
+
+* Tue May 24 2022 Ales Musil <amusil@redhat.com> - 21.12.0-66
+- physical.c: Avoid NULL ptr deref in populate_remote_chassis_macs (#2082341)
+[Gerrit: 885b8c176af5305d035591b0f371220d45820a13]
+[Upstream: d2b767fff257af55d2be7e4fe842539b7cb7f058]
+
+* Tue May 24 2022 Han Zhou <hzhou@ovn.org> - 21.12.0-65
+- Use ct_mark for masked access to make flows HW-offloading friendly. (#1957786)
+[Gerrit: 07f6522a4c98bc393b7495724d133485809143f3]
+[Upstream: a075230e4a0fcc166251271db1c8ae01b993c9cf]
+
+* Tue May 24 2022 Han Zhou <hzhou@ovn.org> - 21.12.0-64
+- ovn-controller: Handle SB_Global:options:northd_internal_version in I-P engine.
+[Gerrit: 00d4e7e70bb07b461e3a1b0eb2c20e12b175e0b1]
+[Upstream: c2eeb2c98ea860dbbc7eee5e9bae8a65769b0da3]
+
+* Mon May 23 2022 Han Zhou <hzhou@ovn.org> - 21.12.0-63
+- ovn-northd: Improve the doc and tests for ecmp-symmetric-reply.
+[Gerrit: 18f016bd7a203419adba4e1ee8753d93978a81be]
+[Upstream: bf55f7a655abb7aa0c3e5d537e79595ae13e89f2]
+
+* Mon May 23 2022 Han Zhou <hzhou@ovn.org> - 21.12.0-62
+- actions: Add stack push and pop actions.
+[Gerrit: f282d8b0a4f1e587755b7214325669f626af8748]
+[Upstream: 8ce847737f2db7b82b2e0296ff3b39551393d839]
+
+* Mon May 23 2022 Han Zhou <hzhou@ovn.org> - 21.12.0-61
+- actions: Add action ct_lb_mark.
+[Gerrit: c3a8af65541b8aefebe6ff0d140f7a49c29316dc]
+[Upstream: 3357440a3f1e8426953f96b41f72b88b43b86c42]
+
+* Mon May 23 2022 Han Zhou <hzhou@ovn.org> - 21.12.0-60
+- ovn-sb.xml: Fix ct_lb documentation.
+[Gerrit: b4556e9f9db30290e4a2a65128e4c51dc2d07482]
+[Upstream: 9eb7b4ec75e6773eb8f1770cc03f2fb0d391262a]
+
+* Thu May 19 2022 Lorenzo Bianconi <lorenzo.bianconi@redhat.com> - 21.12.0-59
+- northd: fix stateless nat with allowed_ext_ips (#2066990)
+[Gerrit: 93cee76c74bc03a498dabee5d853e572a70c6d41]
+[Upstream: 93cee76c74bc03a498dabee5d853e572a70c6d41]
+
+* Wed May 18 2022 Dumitru Ceara <dceara@redhat.com> - 21.12.0-58
+- ovn-controller: Consider zone 0 as a valid zone when restoring. (#2087194)
+[Gerrit: 311c19ee758dc3e7778ed233572703262ecd94fb]
+[Upstream: 3a8fe34c789f09135c1356ace442793dd6fc2f1c]
+
+* Wed May 18 2022 Mary Manohar <mary.manohar@nutanix.com> - 21.12.0-57
+- ovn-controller: Set Port_Binding.up field only if the Southbound DB is aware of this field
+[Gerrit: f5d4d59ed3488cc296e0b9b2a860ce28f99f5cb0]
+[Upstream: f5d4d59ed3488cc296e0b9b2a860ce28f99f5cb0]
+
+* Wed May 18 2022 Mark Michelson <mmichels@redhat.com> - 21.12.0-56
+- northd: Honor ct-snat-zone option for common case. (#2061619)
+[Gerrit: 961f9a1afd08641ecdcbb874a5269d0834e067b8]
+[Upstream: 961f9a1afd08641ecdcbb874a5269d0834e067b8]
+
+* Mon May 16 2022 Mohammad Heib <mheib@redhat.com> - 21.12.0-55
+- northd: handle container lport type update (#2037433)
+[Gerrit: 5a72c9d0512bed484e35af5c9f4a2efdf860001c]
+[Upstream: cd3b685043fa9758df3665bf3e3fc972048698a6]
+
+* Mon May 16 2022 Lorenzo Bianconi <lorenzo.bianconi@redhat.com> - 21.12.0-54
+- northd: fix lflow grouping in build_lb_rules
+[Gerrit: f1c1c60e27639dcbaef9dd27ae32be6bad04106d]
+[Upstream: 664f2aa752c48b699499051fa2dbf3a53effd482]
+
+* Wed May 11 2022 Ihar Hrachyshka <ihrachys@redhat.com> - 21.12.0-53
+- docs: fix a typo in bandwidth column name
+[Gerrit: 716a7e483bb143f1ff4b1bcddf16f79a05207a77]
+[Upstream: 716a7e483bb143f1ff4b1bcddf16f79a05207a77]
+
+* Wed May 11 2022 Ales Musil <amusil@redhat.com> - 21.12.0-52
+- ci: ovn-kubernetes: Add missing socat package
+[Gerrit: 8714282cce4c18ec1476b1d6b204289fd153955a]
+[Upstream: 8714282cce4c18ec1476b1d6b204289fd153955a]
+
+* Tue May 10 2022 Lorenzo Bianconi <lorenzo.bianconi@redhat.com> - 21.12.0-51
+- utilities: ovn-trace: fix reject action crash (#2074537)
+[Gerrit: 7e9654c03fbb1ac820079afdd6e8d6292435225d]
+[Upstream: 7e9654c03fbb1ac820079afdd6e8d6292435225d]
+
+* Tue May 10 2022 Lorenzo Bianconi <lorenzo.bianconi@redhat.com> - 21.12.0-50
+- utilities: nbctl: do not report errors for stateless nat if --may-exist is provided (#2066551)
+[Gerrit: 1feca481e0113b2521ee343868b8c9d3af1b4fd0]
+[Upstream: 1feca481e0113b2521ee343868b8c9d3af1b4fd0]
+
+* Tue May 10 2022 Ales Musil <amusil@redhat.com> - 21.12.0-49
+- lflow: Add MAC bindings when new datapath is added to chassis (#2069783)
+[Gerrit: a5f3fb891cd255124581eab858cdd779d686e282]
+[Upstream: a5f3fb891cd255124581eab858cdd779d686e282]
+
+* Mon May 09 2022 Lorenzo Bianconi <lorenzo.bianconi@redhat.com> - 21.12.0-48
+- northd: fix nat-v6 with exempted_ext_ips configuration (#2066611)
+[Gerrit: 59fa1b99a6d1c42ed49a077f8be60041aae72a84]
+[Upstream: 59fa1b99a6d1c42ed49a077f8be60041aae72a84]
+
+* Mon May 09 2022 Lorenzo Bianconi <lorenzo.bianconi@redhat.com> - 21.12.0-47
+- northd: dynamically compute l2 hdr len for check_pkt_larger action (#2075121)
+[Gerrit: 5c185cfcf9c8fac03c42f1248f3e5e4caa74c77a]
+[Upstream: 5c185cfcf9c8fac03c42f1248f3e5e4caa74c77a]
+
 * Mon Apr 25 2022 Numan Siddique <numans@ovn.org> - 21.12.0-46
 - ovn-northd: Add flow to use eth.src if nd.tll is 0 in put_nd() action. (#2078026)
 [Gerrit: 30bc0f402ef89b5383c0a0a679df51206e488f64]
