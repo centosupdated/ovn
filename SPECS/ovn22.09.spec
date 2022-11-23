@@ -12,7 +12,7 @@
 # This defines the base package name's version.
 
 %define pkgver 2.13
-%define pkgname ovn22.06
+%define pkgname ovn22.09
 
 # If libcap-ng isn't available and there is no need for running OVS
 # as regular user, specify the '--without libcapng'
@@ -50,8 +50,8 @@ Name: %{pkgname}
 Summary: Open Virtual Network support
 Group: System Environment/Daemons
 URL: http://www.ovn.org/
-Version: 22.06.0
-Release: 16%{?commit0:.%{date}git%{shortcommit0}}%{?dist}
+Version: 22.09.0
+Release: 11%{?commit0:.%{date}git%{shortcommit0}}%{?dist}
 Provides: openvswitch%{pkgver}-ovn-common = %{?epoch:%{epoch}:}%{version}-%{release}
 Obsoletes: openvswitch%{pkgver}-ovn-common < 2.11.0-1
 
@@ -62,8 +62,8 @@ License: ASL 2.0 and LGPLv2+ and SISSL
 # Always pull an upstream release, since this is what we rebase to.
 Source: https://github.com/ovn-org/ovn/archive/v%{version}.tar.gz#/ovn-%{version}.tar.gz
 
-%define ovscommit 6f24c2bc769afde0a390ce344de1a7d9c592e5a6
-%define ovsshortcommit 6f24c2b
+%define ovscommit 64b79581be012db6053e9caead4090f5becbc3b8
+%define ovsshortcommit 64b7958
 
 Source10: https://github.com/openvswitch/ovs/archive/%{ovscommit}.tar.gz#/openvswitch-%{ovsshortcommit}.tar.gz
 %define ovsdir ovs-%{ovscommit}
@@ -524,68 +524,35 @@ fi
 %{_unitdir}/ovn-controller-vtep.service
 
 %changelog
-* Fri Jul 01 2022 Mark Michelson <mmichels@redhat.com> - 22.06.0-16
-- ovs: Bump submodule to newer version (#2102618)
-[Gerrit: 5593044a8be0d2ce730e4890cf213ee760916889]
-[Upstream: 5593044a8be0d2ce730e4890cf213ee760916889]
+* Thu Oct 20 2022 Xavier Simonart <xsimonar@redhat.com> - 22.09.0-11
+- ovs: Bump submodule to tip of branch-3.0 and add related test (#2126450)
+[Upstream: c18415d5ae7273c633190df4ac9e872a0a0f9709]
 
-* Wed Jun 29 2022 Ihar Hrachyshka <ihrachys@redhat.com> - 22.06.0-15
-- tests: add multi-chassis keyword to relevant test cases
-[Gerrit: 4bdade3593ae3c6604822716d22ab04b0af962da]
-[Upstream: 4bdade3593ae3c6604822716d22ab04b0af962da]
+* Wed Oct 05 2022 Lorenzo Bianconi <lorenzo.bianconi@redhat.com> - 22.09.0-10
+- controller: fix ipv6 prefix delegation in gw router mode (#2129244 2129247)
+[Upstream: f2042a2e6aeb1a7fe266316337545331f5186dd0]
 
-* Wed Jun 29 2022 Lorenzo Bianconi <lorenzo.bianconi@redhat.com> - 22.06.0-14
-- northd: add condition for stateless nat drop flow in S_ROUTER_IN_GW_REDIRECT pipeline (#2094980)
-[Gerrit: 9885154fc41005dbb8fbbdca9e3a38d892870f53]
-[Upstream: 9885154fc41005dbb8fbbdca9e3a38d892870f53]
+* Wed Oct 05 2022 Vladislav Odintsov <odivlad@gmail.com> - 22.09.0-9
+- spec: require python3-openvswitch for ovn-detrace
+[Upstream: 29e4d43966fbf34d9707e31880c455f22a643bb3]
 
-* Wed Jun 29 2022 Ales Musil <amusil@redhat.com> - 22.06.0-13
-- northd.c: Add flow to skip put_nd action if ip6.src or nd.sll is 0
-[Gerrit: c5596102cb84e22086d7807b31cbe5c9e893ac38]
-[Upstream: 0a4bc2075f7df1bb38338cde1973c931aa5e1942]
+* Mon Oct 03 2022 Mark Michelson <mmichels@redhat.com> - 22.09.0-8
+- northd: Use separate SNAT for already-DNATted traffic.
+[Upstream: 51044dbfdba234a3f50d8c9c952335e41b72a39b]
 
-* Wed Jun 29 2022 Terry Wilson <twilson@redhat.com> - 22.06.0-12
-- Allow arbitrary args to be passed to called binary
-[Gerrit: 849106f6ee75d7b1ff990763325d41d45c843a64]
-[Upstream: 849106f6ee75d7b1ff990763325d41d45c843a64]
+* Fri Sep 30 2022 Ales Musil <amusil@redhat.com> - 22.09.0-7
+- controller: Restore MAC and vlan for DVR scenario (#2123837)
+[Upstream: 86e99bf95a2191ebdcd5d03335ff8add2a636f55]
 
-* Mon Jun 27 2022 Ihar Hrachyshka <ihrachys@redhat.com> - 22.06.0-11
-- tests: ovn-nbctl dump-flows -> ovn-sbctl dump-flows
-[Gerrit: 656a91b6b5cd9d9e48b8e938fcffb81ead2d9fda]
-[Upstream: 656a91b6b5cd9d9e48b8e938fcffb81ead2d9fda]
+* Fri Sep 30 2022 Xavier Simonart <xsimonar@redhat.com> - 22.09.0-6
+- northd: Fix multicast table full (#2094710)
+[Upstream: 40dd85eb8d2d2d88f9000b6be6fb263b4bd1a27f]
 
-* Mon Jun 27 2022 Ihar Hrachyshka <ihrachys@redhat.com> - 22.06.0-10
-- Fix memleak in ovn-nbctl when args can't be parsed
-[Gerrit: 70b360325c13f399835b1f5c7ac0c0acd4832773]
-[Upstream: 70b360325c13f399835b1f5c7ac0c0acd4832773]
+* Tue Sep 27 2022 Xavier Simonart <xsimonar@redhat.com> - 22.09.0-5
+- controller: Fix first ping from lsp to external through snat failing (#2130045)
+[Upstream: 76a01e53a9fcc3184211cca10787d462cb86a352]
 
-* Mon Jun 20 2022 Ihar Hrachyshka <ihrachys@redhat.com> - 22.06.0-9
-- Implement RARP activation strategy for ports
-[Gerrit: c75ddaf804cc8ea8499706430b438ae53f2f1224]
-[Upstream: ee20c48c2f5ce9d512adfcbea3ee300f8bb09625]
-
-* Tue Jun 14 2022 Ihar Hrachyshka <ihrachys@redhat.com> - 22.06.0-8
-- Fix pidfile_is_running when $cmd is not passed
-[Gerrit: 44e047d6f1be5ae4f564e82a928cf1f08f1908ef]
-[Upstream: 6e57adfe5a35fc36ef290c6e9ae7e616f73cd3d2]
-
-* Thu Jun 09 2022 Ihar Hrachyshka <ihrachys@redhat.com> - 22.06.0-7
-- Lock pinctrl_mutex for pinctrl_wait
-[Gerrit: 6e36ad7a52ec4e6443ccb3185bda6421cdf6747e]
-[Upstream: 6e36ad7a52ec4e6443ccb3185bda6421cdf6747e]
-
-* Thu Jun 09 2022 Terry Wilson <twilson@redhat.com> - 22.06.0-6
-- Ensure pid belongs to ovsdb-server in ovn-ctl
-[Gerrit: d0847f56913245c19a33e087f730c084ca674c83]
-[Upstream: d0847f56913245c19a33e087f730c084ca674c83]
-
-* Thu Jun 09 2022 Terry Wilson <twilson@redhat.com> - 22.06.0-5
-- Handle re-used pids in pidfile_is_running
-[Gerrit: 98e7d4b3675b237c770763377382075ac08c64ba]
-[Upstream: 98e7d4b3675b237c770763377382075ac08c64ba]
-
-* Fri Jun 03 2022 Mark Michelson <mmichels@redhat.com> - 22.06.0-4
-- Prepare for 22.06.1.
-[Gerrit: 437dc3a01266d7f128bba532c674c5827af1bd6f]
-[Upstream: 437dc3a01266d7f128bba532c674c5827af1bd6f]
+* Fri Sep 16 2022 Mark Michelson <mmichels@redhat.com> - 22.09.0-4
+- Prepare for 22.09.1.
+[Upstream: 854c2b1a4ba9ef35e03348d1bd4fc8265f3f74a3]
 
