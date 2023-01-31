@@ -51,7 +51,7 @@ Summary: Open Virtual Network support
 Group: System Environment/Daemons
 URL: http://www.ovn.org/
 Version: 22.09.0
-Release: 11%{?commit0:.%{date}git%{shortcommit0}}%{?dist}
+Release: 22%{?commit0:.%{date}git%{shortcommit0}}%{?dist}
 Provides: openvswitch%{pkgver}-ovn-common = %{?epoch:%{epoch}:}%{version}-%{release}
 Obsoletes: openvswitch%{pkgver}-ovn-common < 2.11.0-1
 
@@ -62,8 +62,8 @@ License: ASL 2.0 and LGPLv2+ and SISSL
 # Always pull an upstream release, since this is what we rebase to.
 Source: https://github.com/ovn-org/ovn/archive/v%{version}.tar.gz#/ovn-%{version}.tar.gz
 
-%define ovscommit 64b79581be012db6053e9caead4090f5becbc3b8
-%define ovsshortcommit 64b7958
+%define ovscommit c9c602b6f332c6e76b273c607366185cf28ed156
+%define ovsshortcommit c9c602b
 
 Source10: https://github.com/openvswitch/ovs/archive/%{ovscommit}.tar.gz#/openvswitch-%{ovsshortcommit}.tar.gz
 %define ovsdir ovs-%{ovscommit}
@@ -524,6 +524,50 @@ fi
 %{_unitdir}/ovn-controller-vtep.service
 
 %changelog
+* Tue Nov 29 2022 Lorenzo Bianconi <lorenzo.bianconi@redhat.com> - 22.09.0-22
+- northd: rely on new actions for lb affinity
+[Upstream: 5b6223dcb6060205c6e9d4e8c092e96134bb032a]
+
+* Tue Nov 29 2022 Lorenzo Bianconi <lorenzo.bianconi@redhat.com> - 22.09.0-21
+- actions: introduce chk_lb_aff action
+[Upstream: f74c418e3cd2079e7cae4d3ec293ffc387f5a660]
+
+* Tue Nov 29 2022 Lorenzo Bianconi <lorenzo.bianconi@redhat.com> - 22.09.0-20
+- actions: introduce commit_lb_aff action
+[Upstream: 2d190e5c69c9440c720ab8412cc04e4096d4114a]
+
+* Fri Nov 25 2022 Xavier Simonart <xsimonar@redhat.com> - 22.09.0-19
+- controller: Fixed ovs/ovn(features) connection lost when running more than 120 seconds (#2144084)
+[Upstream: db61b2e4f166092e5bc93f4cba7696a72037a069]
+
+* Thu Nov 24 2022 Dumitru Ceara <dceara@redhat.com> - 22.09.0-18
+- ovs: Bump submodule to include latest fixes.
+[Upstream: d62dde642879ffb7ff1eb8f4077b6224f977c6d7]
+
+* Tue Nov 22 2022 Xavier Simonart <xsimonar@redhat.com> - 22.09.0-17
+- ovn-controller: Fixed missing flows after interface deletion (#2129866)
+[Upstream: 90c165fa5a6ecdd9bac606cf259ae88228b96208]
+
+* Tue Nov 22 2022 Xavier Simonart <xsimonar@redhat.com> - 22.09.0-16
+- ovn-controller: Fix releasing wrong vif
+[Upstream: 4da7a269c9eb055b2cfa27d67593a77167b8c9a6]
+
+* Tue Nov 22 2022 Xavier Simonart <xsimonar@redhat.com> - 22.09.0-15
+- tests: Fix flaky test "multi-vtep SB Chassis encap updates"
+[Upstream: ef15d5c22fa2255db69be2d6da822cefb099327c]
+
+* Fri Nov 18 2022 Ilya Maximets <i.maximets@ovn.org> - 22.09.0-14
+- controller: Fix QoS for ports with undetected or too low link speed. (#2136716)
+[Upstream: ae96d5d753ccbee9b239178f56460e05169ac9f7]
+
+* Tue Nov 15 2022 Mark Michelson <mmichels@redhat.com> - 22.09.0-13
+- ovn-controller: Fix some issues with CT zone assignment. (#2126406)
+[Upstream: 0fc041667031da20cd03c0b76de8de3dbe502d50]
+
+* Thu Nov 03 2022 Ales Musil <amusil@redhat.com> - 22.09.0-12
+- ci: Update jobs to use numbers instead of test flags
+[Upstream: bc609bf148be3a38a0b8f38f049f30eb7e9b55f8]
+
 * Thu Oct 20 2022 Xavier Simonart <xsimonar@redhat.com> - 22.09.0-11
 - ovs: Bump submodule to tip of branch-3.0 and add related test (#2126450)
 [Upstream: c18415d5ae7273c633190df4ac9e872a0a0f9709]
