@@ -51,7 +51,7 @@ Summary: Open Virtual Network support
 Group: System Environment/Daemons
 URL: http://www.ovn.org/
 Version: 22.09.0
-Release: 22%{?commit0:.%{date}git%{shortcommit0}}%{?dist}
+Release: 31%{?commit0:.%{date}git%{shortcommit0}}%{?dist}
 Provides: openvswitch%{pkgver}-ovn-common = %{?epoch:%{epoch}:}%{version}-%{release}
 Obsoletes: openvswitch%{pkgver}-ovn-common < 2.11.0-1
 
@@ -62,8 +62,8 @@ License: ASL 2.0 and LGPLv2+ and SISSL
 # Always pull an upstream release, since this is what we rebase to.
 Source: https://github.com/ovn-org/ovn/archive/v%{version}.tar.gz#/ovn-%{version}.tar.gz
 
-%define ovscommit c9c602b6f332c6e76b273c607366185cf28ed156
-%define ovsshortcommit c9c602b
+%define ovscommit 2410b95597fcec5f733caf77febdb46f4ffacd27
+%define ovsshortcommit 2410b95
 
 Source10: https://github.com/openvswitch/ovs/archive/%{ovscommit}.tar.gz#/openvswitch-%{ovsshortcommit}.tar.gz
 %define ovsdir ovs-%{ovscommit}
@@ -524,6 +524,42 @@ fi
 %{_unitdir}/ovn-controller-vtep.service
 
 %changelog
+* Fri Jan 13 2023 Mark Michelson <mmichels@redhat.com> - 22.09.0-31
+- Merging from branch-22.09 to ovn22.09-lb-affinity
+[Upstream: 75e5bb9272fb7e3a867b51fff2f524ca50f53b03]
+
+* Thu Jan 12 2023 Mark Michelson <mmichels@redhat.com> - 22.09.0-30
+- Merging from branch-22.09 to ovn22.09-lb-affinity
+[Upstream: f73dd8e3018cfb7d6ee5cb29a5f2a05927541421]
+
+* Wed Dec 21 2022 Mark Michelson <mmichels@redhat.com> - 22.09.0-29
+- Merging from branch-22.09 to ovn22.09-lb-affinity
+[Upstream: 548638a08d6c5927eb3aad93870af36f58da34a7]
+
+* Mon Dec 12 2022 Mark Michelson <mmichels@redhat.com> - 22.09.0-28
+- Merging from branch-22.09 to ovn22.09-lb-affinity
+[Upstream: d6510560a43a7323d33a1d44f4386b7df846f978]
+
+* Fri Dec 09 2022 Mark Michelson <mmichels@redhat.com> - 22.09.0-27
+- Merging from branch-22.09 to ovn22.09-lb-affinity
+[Upstream: 2a7c712e3bb14cdfd89fc5d21c11b567b0855f2a]
+
+* Thu Dec 08 2022 Mark Michelson <mmichels@redhat.com> - 22.09.0-26
+- Merging from branch-22.09 to ovn22.09-lb-affinity
+[Upstream: c70ad426f41a0ad2799dac0117c4b70ec3ebcd4a]
+
+* Tue Dec 06 2022 Mark Michelson <mmichels@redhat.com> - 22.09.0-25
+- ovn-northd.at: Fix failing lb-affinity test.
+[Upstream: 60b856cfd55b8d636c5f8c1011781f587efe7cf5]
+
+* Tue Dec 06 2022 Dumitru Ceara <dceara@redhat.com> - 22.09.0-24
+- northd: Include VIP port in LB affinity learn flow matches. (#2150533)
+[Upstream: cc037c7538d635e7d014e98935a83bc15140674f]
+
+* Tue Dec 06 2022 Ales Musil <amusil@redhat.com> - 22.09.0-23
+- northd: Improve the LB affinity code
+[Upstream: 11da2339668a024a05512ba2178046135b784825]
+
 * Tue Nov 29 2022 Lorenzo Bianconi <lorenzo.bianconi@redhat.com> - 22.09.0-22
 - northd: rely on new actions for lb affinity
 [Upstream: 5b6223dcb6060205c6e9d4e8c092e96134bb032a]
