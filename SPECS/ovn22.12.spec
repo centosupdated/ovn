@@ -12,7 +12,7 @@
 # This defines the base package name's version.
 
 %define pkgver 2.13
-%define pkgname ovn22.09
+%define pkgname ovn22.12
 
 # If libcap-ng isn't available and there is no need for running OVS
 # as regular user, specify the '--without libcapng'
@@ -50,8 +50,8 @@ Name: %{pkgname}
 Summary: Open Virtual Network support
 Group: System Environment/Daemons
 URL: http://www.ovn.org/
-Version: 22.09.0
-Release: 31%{?commit0:.%{date}git%{shortcommit0}}%{?dist}
+Version: 22.12.0
+Release: 34%{?commit0:.%{date}git%{shortcommit0}}%{?dist}
 Provides: openvswitch%{pkgver}-ovn-common = %{?epoch:%{epoch}:}%{version}-%{release}
 Obsoletes: openvswitch%{pkgver}-ovn-common < 2.11.0-1
 
@@ -62,8 +62,8 @@ License: ASL 2.0 and LGPLv2+ and SISSL
 # Always pull an upstream release, since this is what we rebase to.
 Source: https://github.com/ovn-org/ovn/archive/v%{version}.tar.gz#/ovn-%{version}.tar.gz
 
-%define ovscommit 2410b95597fcec5f733caf77febdb46f4ffacd27
-%define ovsshortcommit 2410b95
+%define ovscommit a787fbbf9dd6a108a53053afb45fb59a0b58b514
+%define ovsshortcommit a787fbb
 
 Source10: https://github.com/openvswitch/ovs/archive/%{ovscommit}.tar.gz#/openvswitch-%{ovsshortcommit}.tar.gz
 %define ovsdir ovs-%{ovscommit}
@@ -524,115 +524,127 @@ fi
 %{_unitdir}/ovn-controller-vtep.service
 
 %changelog
-* Fri Jan 13 2023 Mark Michelson <mmichels@redhat.com> - 22.09.0-31
-- Merging from branch-22.09 to ovn22.09-lb-affinity
-[Upstream: 75e5bb9272fb7e3a867b51fff2f524ca50f53b03]
+* Thu Mar 16 2023 Dumitru Ceara <dceara@redhat.com> - 22.12.0-34
+- northd: Ignore remote chassis when computing the supported feature set.
+[Upstream: 31ffefe9f6cc65192a8158adc41ad7adb02f634b]
 
-* Thu Jan 12 2023 Mark Michelson <mmichels@redhat.com> - 22.09.0-30
-- Merging from branch-22.09 to ovn22.09-lb-affinity
-[Upstream: f73dd8e3018cfb7d6ee5cb29a5f2a05927541421]
+* Thu Mar 09 2023 Ales Musil <amusil@redhat.com> - 22.12.0-33
+- northd: Fix missig "); " from LB flows
+[Upstream: cf205ca0e52c425a14f49145fa74b3fe293b547e]
 
-* Wed Dec 21 2022 Mark Michelson <mmichels@redhat.com> - 22.09.0-29
-- Merging from branch-22.09 to ovn22.09-lb-affinity
-[Upstream: 548638a08d6c5927eb3aad93870af36f58da34a7]
+* Thu Mar 02 2023 Ilya Maximets <i.maximets@ovn.org> - 22.12.0-32
+- ovn-util: Remove unused ovn_parse_internal_version_minor.
+[Upstream: 5b9e7a70386ee9863469fbf2ce4b9a4d922716d8]
 
-* Mon Dec 12 2022 Mark Michelson <mmichels@redhat.com> - 22.09.0-28
-- Merging from branch-22.09 to ovn22.09-lb-affinity
-[Upstream: d6510560a43a7323d33a1d44f4386b7df846f978]
+* Thu Mar 02 2023 Felix Hüttner <felix.huettner@mail.schwarz> - 22.12.0-31
+- northd: fix comments on functions
+[Upstream: 79dca2c4d0f3550757b6e3bb0813703348dab541]
 
-* Fri Dec 09 2022 Mark Michelson <mmichels@redhat.com> - 22.09.0-27
-- Merging from branch-22.09 to ovn22.09-lb-affinity
-[Upstream: 2a7c712e3bb14cdfd89fc5d21c11b567b0855f2a]
+* Thu Mar 02 2023 Ales Musil <amusil@redhat.com> - 22.12.0-30
+- system-tests: Reduce flakiness of ACL reject tests
+[Upstream: b3196d1b140c98b409086ca72880a76da96c6c62]
 
-* Thu Dec 08 2022 Mark Michelson <mmichels@redhat.com> - 22.09.0-26
-- Merging from branch-22.09 to ovn22.09-lb-affinity
-[Upstream: c70ad426f41a0ad2799dac0117c4b70ec3ebcd4a]
+* Thu Mar 02 2023 Ales Musil <amusil@redhat.com> - 22.12.0-29
+- dbctl: Fix a couple of memory leaks
+[Upstream: 2733558a2e76ad6db3fc639f1bd8235d6382248b]
 
-* Tue Dec 06 2022 Mark Michelson <mmichels@redhat.com> - 22.09.0-25
-- ovn-northd.at: Fix failing lb-affinity test.
-[Upstream: 60b856cfd55b8d636c5f8c1011781f587efe7cf5]
+* Thu Mar 02 2023 Dumitru Ceara <dceara@redhat.com> - 22.12.0-28
+- ci: ovn-kubernetes: Bump libovsdb to a6a173993830.
+[Upstream: 81ae7831f8d64a114a1be265782b6aa9ad0c52db]
 
-* Tue Dec 06 2022 Dumitru Ceara <dceara@redhat.com> - 22.09.0-24
-- northd: Include VIP port in LB affinity learn flow matches. (#2150533)
-[Upstream: cc037c7538d635e7d014e98935a83bc15140674f]
+* Wed Mar 01 2023 Xavier Simonart <xsimonar@redhat.com> - 22.12.0-27
+- tests: Fixed some tests failing on (very) slow systems
+[Upstream: 2bd8697b25ac4342af33985899248248557c5481]
 
-* Tue Dec 06 2022 Ales Musil <amusil@redhat.com> - 22.09.0-23
-- northd: Improve the LB affinity code
-[Upstream: 11da2339668a024a05512ba2178046135b784825]
+* Mon Feb 27 2023 Ales Musil <amusil@redhat.com> - 22.12.0-26
+- tests: Decrease the number of zones and switches for interconnection
+[Upstream: 2a24ebc3064959c57ded1060a6a31be5397382b3]
 
-* Tue Nov 29 2022 Lorenzo Bianconi <lorenzo.bianconi@redhat.com> - 22.09.0-22
-- northd: rely on new actions for lb affinity
-[Upstream: 5b6223dcb6060205c6e9d4e8c092e96134bb032a]
+* Thu Feb 16 2023 Dumitru Ceara <dceara@redhat.com> - 22.12.0-25
+- lb: northd: Properly format IPv6 SB load balancer VIPs.
+[Upstream: 7053ae61267ebcb282d5ef18b5bd8f2f6c6c37e0]
 
-* Tue Nov 29 2022 Lorenzo Bianconi <lorenzo.bianconi@redhat.com> - 22.09.0-21
-- actions: introduce chk_lb_aff action
-[Upstream: f74c418e3cd2079e7cae4d3ec293ffc387f5a660]
+* Wed Feb 15 2023 Ales Musil <amusil@redhat.com> - 22.12.0-24
+- system-test: Use OVS_WAIT_UNTIL for tcpdump start instead fo sleep
+[Upstream: d5273f929513458a569cdfb297bffd9922d44c01]
 
-* Tue Nov 29 2022 Lorenzo Bianconi <lorenzo.bianconi@redhat.com> - 22.09.0-20
-- actions: introduce commit_lb_aff action
-[Upstream: 2d190e5c69c9440c720ab8412cc04e4096d4114a]
+* Wed Feb 15 2023 Ihar Hrachyshka <ihrachys@redhat.com> - 22.12.0-23
+- docs: fix the max number of ports per network for vxlan
+[Upstream: 4dfa4ba431ab634b6068f27e886a4d403d589c87]
 
-* Fri Nov 25 2022 Xavier Simonart <xsimonar@redhat.com> - 22.09.0-19
-- controller: Fixed ovs/ovn(features) connection lost when running more than 120 seconds (#2144084)
-[Upstream: db61b2e4f166092e5bc93f4cba7696a72037a069]
+* Wed Feb 15 2023 Ales Musil <amusil@redhat.com> - 22.12.0-22
+- ovn-nbctl: Fix documentation typo (#2168009)
+[Upstream: 0c44d7dbf4a013f08c79d5818e89a8f55ecd09e0]
 
-* Thu Nov 24 2022 Dumitru Ceara <dceara@redhat.com> - 22.09.0-18
-- ovs: Bump submodule to include latest fixes.
-[Upstream: d62dde642879ffb7ff1eb8f4077b6224f977c6d7]
+* Wed Feb 15 2023 Lorenzo Bianconi <lorenzo.bianconi@redhat.com> - 22.12.0-21
+- northd: do not create flows for reserved multicast IPv6 groups (#2154930)
+[Upstream: 61e030ed59c2d2a1029866dce6769428e0abbc0c]
 
-* Tue Nov 22 2022 Xavier Simonart <xsimonar@redhat.com> - 22.09.0-17
-- ovn-controller: Fixed missing flows after interface deletion (#2129866)
-[Upstream: 90c165fa5a6ecdd9bac606cf259ae88228b96208]
+* Thu Feb 02 2023 Han Zhou <hzhou@ovn.org> - 22.12.0-20
+- northd.c: Validate port type to avoid unexpected behavior.
+[Upstream: b67009fdb6312e95367183c65b439fd3b7a288bf]
 
-* Tue Nov 22 2022 Xavier Simonart <xsimonar@redhat.com> - 22.09.0-16
-- ovn-controller: Fix releasing wrong vif
-[Upstream: 4da7a269c9eb055b2cfa27d67593a77167b8c9a6]
+* Tue Jan 31 2023 Surya Seetharaman <suryaseetharaman.9@gmail.com> - 22.12.0-19
+- Add the metalLB install flag for CI actions
+[Upstream: 65990b8398e8e7ff29c6d7e9903fd0cf7ef64965]
 
-* Tue Nov 22 2022 Xavier Simonart <xsimonar@redhat.com> - 22.09.0-15
-- tests: Fix flaky test "multi-vtep SB Chassis encap updates"
-[Upstream: ef15d5c22fa2255db69be2d6da822cefb099327c]
+* Mon Jan 23 2023 Ales Musil <amusil@redhat.com> - 22.12.0-18
+- ovn-trace: Use the original ovnact for execute_load
+[Upstream: 4c78bef966927f4083b601a6a4f5fc76a839fd1a]
 
-* Fri Nov 18 2022 Ilya Maximets <i.maximets@ovn.org> - 22.09.0-14
-- controller: Fix QoS for ports with undetected or too low link speed. (#2136716)
-[Upstream: ae96d5d753ccbee9b239178f56460e05169ac9f7]
+* Mon Jan 23 2023 Dumitru Ceara <dceara@redhat.com> - 22.12.0-17
+- northd: Add logical flows to allow rpl/rel traffic in acl_after_lb stage. (#1947807)
+[Upstream: d6914efd53ac28a6e3da6e65f9e026674f05dc4c]
 
-* Tue Nov 15 2022 Mark Michelson <mmichels@redhat.com> - 22.09.0-13
-- ovn-controller: Fix some issues with CT zone assignment. (#2126406)
-[Upstream: 0fc041667031da20cd03c0b76de8de3dbe502d50]
+* Fri Jan 20 2023 Mark Michelson <mmichels@redhat.com> - 22.12.0-16
+- ovn-controller: Fix initial requested SNAT zone assignment. (#2160403)
+[Upstream: 17f1e9e0148e298b6ec525d5d6b149082a864dca]
 
-* Thu Nov 03 2022 Ales Musil <amusil@redhat.com> - 22.09.0-12
-- ci: Update jobs to use numbers instead of test flags
-[Upstream: bc609bf148be3a38a0b8f38f049f30eb7e9b55f8]
+* Thu Jan 19 2023 Han Zhou <hzhou@ovn.org> - 22.12.0-15
+- northd: Drop packets destined to router owned NAT IP for DGP.
+[Upstream: 481f25b784896eec07fedc77631992a009bcdada]
 
-* Thu Oct 20 2022 Xavier Simonart <xsimonar@redhat.com> - 22.09.0-11
-- ovs: Bump submodule to tip of branch-3.0 and add related test (#2126450)
-[Upstream: c18415d5ae7273c633190df4ac9e872a0a0f9709]
+* Thu Jan 19 2023 Ales Musil <amusil@redhat.com> - 22.12.0-14
+- northd: Add flag for CT related (#2126083)
+[Upstream: 2619f6a27aca2a5925e25297f75e6a925cf1eb6a]
 
-* Wed Oct 05 2022 Lorenzo Bianconi <lorenzo.bianconi@redhat.com> - 22.09.0-10
-- controller: fix ipv6 prefix delegation in gw router mode (#2129244 2129247)
-[Upstream: f2042a2e6aeb1a7fe266316337545331f5186dd0]
+* Wed Jan 18 2023 Xavier Simonart <xsimonar@redhat.com> - 22.12.0-13
+- tests: Fixed load balancing system-tests
+[Upstream: 1791a107debbaa474669a794b4d2a6dff4cb1dcb]
 
-* Wed Oct 05 2022 Vladislav Odintsov <odivlad@gmail.com> - 22.09.0-9
-- spec: require python3-openvswitch for ovn-detrace
-[Upstream: 29e4d43966fbf34d9707e31880c455f22a643bb3]
+* Wed Jan 18 2023 Xavier Simonart <xsimonar@redhat.com> - 22.12.0-12
+- tests: Fixed flaky ACL fair Meters
+[Upstream: f9fb0bb4de4e7cb0a02fcb0794e226e6af8e8f5c]
 
-* Mon Oct 03 2022 Mark Michelson <mmichels@redhat.com> - 22.09.0-8
-- northd: Use separate SNAT for already-DNATted traffic.
-[Upstream: 51044dbfdba234a3f50d8c9c952335e41b72a39b]
+* Wed Jan 18 2023 Lorenzo Bianconi <lorenzo.bianconi@redhat.com> - 22.12.0-11
+- northd: move hairpin stages before acl_after_lb (#2103086)
+[Upstream: 3723a6d6e39dcffc502e094ccc10a8d638fa5efa]
 
-* Fri Sep 30 2022 Ales Musil <amusil@redhat.com> - 22.09.0-7
-- controller: Restore MAC and vlan for DVR scenario (#2123837)
-[Upstream: 86e99bf95a2191ebdcd5d03335ff8add2a636f55]
+* Tue Jan 17 2023 Xavier Simonart <xsimonar@redhat.com> - 22.12.0-10
+- controller: Fix missing first ping from pod to external (#2129283)
+[Upstream: 7109f02b78f5087b5bae2885f153378e627d90f7]
 
-* Fri Sep 30 2022 Xavier Simonart <xsimonar@redhat.com> - 22.09.0-6
-- northd: Fix multicast table full (#2094710)
-[Upstream: 40dd85eb8d2d2d88f9000b6be6fb263b4bd1a27f]
+* Mon Jan 16 2023 Lorenzo Bianconi <lorenzo.bianconi@redhat.com> - 22.12.0-9
+- controller: use packet proto for hairpin traffic learned action if not specified (#2157846)
+[Upstream: 588291528fc0568e7da402c05b596c6c855d2c5f]
 
-* Tue Sep 27 2022 Xavier Simonart <xsimonar@redhat.com> - 22.09.0-5
-- controller: Fix first ping from lsp to external through snat failing (#2130045)
-[Upstream: 76a01e53a9fcc3184211cca10787d462cb86a352]
+* Fri Jan 13 2023 Dumitru Ceara <dceara@redhat.com> - 22.12.0-8
+- .ci: ovn-kubernetes: Add a "prepare" stage to allow for custom actions.
+[Upstream: 29fb21e6ec0a1203e3f5b2bfff4c3ccea8df4d37]
 
-* Fri Sep 16 2022 Mark Michelson <mmichels@redhat.com> - 22.09.0-4
-- Prepare for 22.09.1.
-[Upstream: 854c2b1a4ba9ef35e03348d1bd4fc8265f3f74a3]
+* Wed Jan 11 2023 Han Zhou <hzhou@ovn.org> - 22.12.0-7
+- build-aux/sodepends.py: Fix flake8 error.
+[Upstream: 1fd28ef34bef9b19ca350f15bd03e10265a911dc]
+
+* Wed Jan 11 2023 Han Zhou <hzhou@ovn.org> - 22.12.0-6
+- build-aux/sodepends.py: Fix broken build when manpage changes.
+[Upstream: 79edad8a1e547f4120ea3d20f08aafe1e40a6f65]
+
+* Tue Jan 10 2023 Dumitru Ceara <dceara@redhat.com> - 22.12.0-5
+- ovn-ic: Only monitor useful tables and columns.
+[Upstream: fdad33f2348f34b5fb886a5a3143d91f44021811]
+
+* Fri Dec 16 2022 Mark Michelson <mmichels@redhat.com> - 22.12.0-4
+- Prepare for 22.12.1.
+[Upstream: 78af8b76ab30ad3e704211256c313dec67f63cb8]
 
