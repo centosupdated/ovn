@@ -1,5 +1,5 @@
 002450621b33c5690060345b0aac25bc2426d675  SOURCES/docutils-0.12.tar.gz
-f9cfb42d90c2c5417825087573feb01117be91f3  SOURCES/openvswitch-a787fbb.tar.gz
-ba9c555a492827e129a040e0fa95bfe7e95792a0  SOURCES/ovn-22.12.0.tar.gz
+c39c740cd246836bcb125432d2205d0f76504bc0  SOURCES/openvswitch-8986d4d.tar.gz
+4b5217eba8aa5b020946395afa94e48ae81957e8  SOURCES/ovn-23.03.0.tar.gz
 d34f96421a86004aa5d26ecf975edefd09f948b1  SOURCES/Pygments-1.4.tar.gz
 6beb30f18ffac3de7689b7fd63e9a8a7d9c8df3a  SOURCES/Sphinx-1.1.3.tar.gz
