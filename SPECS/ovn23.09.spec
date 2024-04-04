@@ -51,7 +51,7 @@ Summary: Open Virtual Network support
 Group: System Environment/Daemons
 URL: http://www.ovn.org/
 Version: 23.09.0
-Release: 103%{?commit0:.%{date}git%{shortcommit0}}%{?dist}
+Release: 136%{?commit0:.%{date}git%{shortcommit0}}%{?dist}
 Provides: openvswitch%{pkgver}-ovn-common = %{?epoch:%{epoch}:}%{version}-%{release}
 Obsoletes: openvswitch%{pkgver}-ovn-common < 2.11.0-1
 
@@ -64,8 +64,8 @@ License: ASL 2.0 and LGPLv2+ and SISSL
 # Always pull an upstream release, since this is what we rebase to.
 Source: https://github.com/ovn-org/ovn/archive/%{ovncommit}.tar.gz#/ovn-%{version}.tar.gz
 
-%define ovscommit ec1d730163d984934c467e050ebf6d39f8c09384
-%define ovsshortcommit ec1d730
+%define ovscommit 49e64f13b2c965f5b53a65eeab70ac2e3f0bf69a
+%define ovsshortcommit 49e64f1
 
 Source10: https://github.com/openvswitch/ovs/archive/%{ovscommit}.tar.gz#/openvswitch-%{ovsshortcommit}.tar.gz
 %define ovsdir ovs-%{ovscommit}
@@ -127,7 +127,9 @@ BuildRequires: tcpdump
 BuildRequires: libcap-ng libcap-ng-devel
 %endif
 
+%if 0%{?rhel} == 9
 BuildRequires: python3-scapy
+%endif
 
 Requires: hostname openssl iproute module-init-tools
 
@@ -528,6 +530,138 @@ fi
 %{_unitdir}/ovn-controller-vtep.service
 
 %changelog
+* Mon Mar 11 2024 Frode Nordahl <frode.nordahl@canonical.com> - 23.09.0-136
+- controller: Set check_tnl_key for BFD on tunnel ifaces.
+[Upstream: c966c35f1b1cd8c5351ccac3051843fbf765c2ae]
+
+* Fri Mar 08 2024 Dumitru Ceara <dceara@redhat.com> - 23.09.0-135
+- tests: Skip EDNS test if the scapy version doesn't support it.
+[Upstream: 7af89a5e50a4ba75a3ea5c393499f1e0fa0a6abb]
+
+* Wed Mar 06 2024 Dumitru Ceara <dceara@redhat.com> - 23.09.0-134
+- northd: Don't skip the unSNAT stage for traffic towards VIPs.
+[Upstream: 094b1217345a8ae5935fdd4dfec4949f46197377]
+
+* Fri Mar 01 2024 Mark Michelson <mmichels@redhat.com> - 23.09.0-133
+- Prepare for 23.09.3.
+[Upstream: 7bd52d7a25f2ddad0be25a5e54a3eb63d98a19d8]
+
+* Fri Mar 01 2024 Mark Michelson <mmichels@redhat.com> - 23.09.0-132
+- Set release date for 23.09.2.
+[Upstream: 04b23938302ad54f453f622a4b0c2fa5e27d3e41]
+
+* Thu Feb 29 2024 Ilya Maximets <i.maximets@ovn.org> - 23.09.0-131
+- northd: Don't create fair Sb meters for ACLs with logging disabled.
+[Upstream: 215d53ea1436f03ab26a1a65df0824b319e6a4c3]
+
+* Wed Feb 28 2024 Mohammad Heib <mheib@redhat.com> - 23.09.0-130
+- ci: Update crun in GitHub actions runner.
+[Upstream: 5bf1773c90ef7b61a85946027a987184e8d74fa0]
+
+* Wed Feb 28 2024 Ales Musil <amusil@redhat.com> - 23.09.0-129
+- ci: Update crun in Cirrus CI cloud image.
+[Upstream: afa3da7677ed4d484612b820d8f09642d5821bd4]
+
+* Tue Feb 27 2024 Ilya Maximets <i.maximets@ovn.org> - 23.09.0-128
+- controller: ofctrl: Use index for meter lookups.
+[Upstream: 683fb6dd2fc3c2ab025b1dd87ba2883e40d6d775]
+
+* Mon Feb 19 2024 Xavier Simonart <xsimonar@redhat.com> - 23.09.0-127
+- tests: Fix "router port type update and then ...".
+[Upstream: c463d1de1a0c2cd368a4809f0d9eda9792b79851]
+
+* Mon Feb 19 2024 Xavier Simonart <xsimonar@redhat.com> - 23.09.0-126
+- tests: Fix "ovn-controller - Chassis other_config".
+[Upstream: cbd4f2fcd0223a96c739dd07eded753f8f9b2a30]
+
+* Mon Feb 19 2024 Xavier Simonart <xsimonar@redhat.com> - 23.09.0-125
+- tests: Fix "ofctrl wait before clearing flows".
+[Upstream: 81486b62bcac0d081ca907533ae34d826605b485]
+
+* Mon Feb 19 2024 Xavier Simonart <xsimonar@redhat.com> - 23.09.0-124
+- tests: Fix flaky "ovn-controller-vtep - binding 1".
+[Upstream: 48a08a447340b095e8472d40aaaac5156320b4c1]
+
+* Mon Feb 19 2024 Xavier Simonart <xsimonar@redhat.com> - 23.09.0-123
+- tests: Fix flaky "options:requested-chassis ...".
+[Upstream: a088df5aa75a7207ccdd751d2167e1536113737f]
+
+* Mon Feb 19 2024 Xavier Simonart <xsimonar@redhat.com> - 23.09.0-122
+- tests: Fix typos in tests.
+[Upstream: 0a5726652b202add51d1dc8b6557268673e6cc51]
+
+* Mon Feb 19 2024 Xavier Simonart <xsimonar@redhat.com> - 23.09.0-121
+- tests: Have tests fail when adding veth peer fails.
+[Upstream: 609a943e33c734d368f2019e7d3b41e31bb31d6f]
+
+* Mon Feb 12 2024 Dumitru Ceara <dceara@redhat.com> - 23.09.0-120
+- pinctrl: dns: Ignore additional records.
+[Upstream: 511f5a214226be84ae3b9434ffcab973e37295eb]
+
+* Mon Feb 12 2024 Roberto Bartzen Acosta <roberto.acosta@luizalabs.com> - 23.09.0-119
+- ovn-ic: Fix global blacklist filter for IPv6 addresses.
+[Upstream: 27d23712260b9faba23018ce973010743e30ccf7]
+
+* Mon Feb 12 2024 Xavier Simonart <xsimonar@redhat.com> - 23.09.0-118
+- tests: Fix macro OVN_CHECK_PACKETS_CONTAIN.
+[Upstream: 28b0eddff68c5a64b80071a9a27cb79e3fac792a]
+
+* Fri Feb 09 2024 Mark Michelson <mmichels@redhat.com> - 23.09.0-117
+- features.c: Always wait on the rconn.
+[Upstream: c0c9e507470439c3220b99c361f71e0cff3406fc]
+
+* Fri Feb 09 2024 Ales Musil <amusil@redhat.com> - 23.09.0-116
+- ci: Bump CirrusCI Ubuntu image version
+[Upstream: 41e7f01872dae61b9ffcc1d3871865313ff90619]
+
+* Fri Feb 09 2024 Nobuhiro MIKI <nmiki@yahoo-corp.jp> - 23.09.0-115
+- Documentation: Fix broken links in ovn-sandbox.rst.
+[Upstream: 99d22a176f45971516803129f08c7a37a50bc4a1]
+
+* Fri Feb 09 2024 Mark Michelson <mmichels@redhat.com> - 23.09.0-114
+- ovn-sb.xml: Remove IPv4-only restriction from Service Monitors.
+[Upstream: 97fca0f846bf6839144fc04fed6f0873198b4f89]
+
+* Fri Feb 09 2024 Ilya Maximets <i.maximets@ovn.org> - 23.09.0-113
+- github: Update versions of action dependencies (Node.js 20).
+[Upstream: 2981936b61e0e0694c16df979b986dd1cb60b147]
+
+* Thu Feb 08 2024 Ales Musil <amusil@redhat.com> - 23.09.0-112
+- northd: Remove the protocol match from ECMP symmetric reply flows.
+[Upstream: a36f2955be67a6581e81fb3ae27de825e0046b52]
+
+* Thu Feb 08 2024 Ales Musil <amusil@redhat.com> - 23.09.0-111
+- northd: Explicitly handle SNAT for ICMP need frag.
+[Upstream: 6a4c412f43d5f1c076fac3784a4ffeb8a3861436]
+
+* Thu Feb 08 2024 Ales Musil <amusil@redhat.com> - 23.09.0-110
+- actions: Adjust the ct_commit_nat action.
+[Upstream: 069842478601c0b01b0cc3117637e5a00344fcb6]
+
+* Tue Jan 30 2024 Dumitru Ceara <dceara@redhat.com> - 23.09.0-109
+- ovs: Bump submodule to tip of OVS branch-3.2.
+[Upstream: f224c6e5f69c099ddb008f99dba2e19a902a612f]
+
+* Tue Jan 30 2024 Dumitru Ceara <dceara@redhat.com> - 23.09.0-108
+- actions: Use random port selection for SNAT with external_port_range.
+[Upstream: 7ee483a45df19e11e26487e64a93940e0de64b9a]
+
+* Tue Jan 30 2024 Mohammad Heib <mheib@redhat.com> - 23.09.0-107
+- ovn-ic: Handle NB:name updates properly.
+[Upstream: 0e684ec206e8979694912ad1037145ccd0d0b7dc]
+
+* Thu Jan 25 2024 Ales Musil <amusil@redhat.com> - 23.09.0-106
+- northd: Make sure that affinity flows match on VIP.
+[Upstream: 859e8d917408d50272c910f78ac44ab8a593aa13]
+
+* Wed Jan 24 2024 Aliasgar Ginwala <aginwala@ebay.com> - 23.09.0-105
+- Fix segfault due to ssl-ciphers.
+[Upstream: d39e7c0068ecc719a3d6154e2078d6d9a3435fc9]
+
+* Wed Jan 24 2024 Lorenzo Bianconi <lorenzo.bianconi@redhat.com> - 23.09.0-104
+- ovn: Add tunnel PMTUD support. (#2241711)
+[Upstream: 6d2f9d60760a793c15ca7423b24ff586b653fc76]
+
 * Tue Jan 23 2024 Xavier Simonart <xsimonar@redhat.com> - 23.09.0-103
 - controller: fixed potential segfault when changing tunnel_key and deleting ls.
 [Upstream: 120075357a624293d52a1905c47a1bd249d2157c]
