@@ -50,8 +50,8 @@ Name: %{pkgname}
 Summary: Open Virtual Network support
 Group: System Environment/Daemons
 URL: http://www.ovn.org/
-Version: 23.09.3
-Release: 5%{?commit0:.%{date}git%{shortcommit0}}%{?dist}
+Version: 23.09.4
+Release: 28%{?commit0:.%{date}git%{shortcommit0}}%{?dist}
 Provides: openvswitch%{pkgver}-ovn-common = %{?epoch:%{epoch}:}%{version}-%{release}
 Obsoletes: openvswitch%{pkgver}-ovn-common < 2.11.0-1
 
@@ -59,13 +59,13 @@ Obsoletes: openvswitch%{pkgver}-ovn-common < 2.11.0-1
 # lib/sflow*.[ch] files are SISSL
 License: ASL 2.0 and LGPLv2+ and SISSL
 
-%define ovncommit fbdc94d4309f28ad59e41025ff42945478dd12cc
+%define ovncommit 6b204436d028d49765929671b20b7f4bc0248a52
 
 # Always pull an upstream release, since this is what we rebase to.
 Source: https://github.com/ovn-org/ovn/archive/%{ovncommit}.tar.gz#/ovn-%{version}.tar.gz
 
-%define ovscommit 49e64f13b2c965f5b53a65eeab70ac2e3f0bf69a
-%define ovsshortcommit 49e64f1
+%define ovscommit c88a35fc29f0c0eb6189853bfc738c2100d4860f
+%define ovsshortcommit c88a35f
 
 Source10: https://github.com/openvswitch/ovs/archive/%{ovscommit}.tar.gz#/openvswitch-%{ovsshortcommit}.tar.gz
 %define ovsdir ovs-%{ovscommit}
@@ -483,6 +483,7 @@ fi
 %{_bindir}/ovn-appctl
 %{_bindir}/ovn-ic-nbctl
 %{_bindir}/ovn-ic-sbctl
+%{_bindir}/ovn-debug
 %dir %{_datadir}/ovn/
 %dir %{_datadir}/ovn/scripts/
 %{_datadir}/ovn/scripts/ovn-ctl
@@ -497,6 +498,7 @@ fi
 %{_mandir}/man7/ovn-architecture.7*
 %{_mandir}/man8/ovn-sbctl.8*
 %{_mandir}/man8/ovn-ic-sbctl.8*
+%{_mandir}/man8/ovn-debug.8*
 %{_mandir}/man5/ovn-nb.5*
 %{_mandir}/man5/ovn-ic-nb.5*
 %{_mandir}/man5/ovn-sb.5*
@@ -530,11 +532,103 @@ fi
 %{_unitdir}/ovn-controller-vtep.service
 
 %changelog
-* Tue Mar 12 2024 Ilya Maximets <i.maximets@ovn.org> - 23.09.3-5
-- github: Reduce ASLR entropy to be compatible with asan in llvm 14.
-[Upstream: 835b43811dfcf469da3123911240cc953b52bac3]
+* Fri Aug 16 2024 Numan Siddique <numans@ovn.org> - 23.09.4-28
+- Reply only for the multicast ND solicitations.
+[Upstream: 6b6bfd53dd10fff1925c7f5b3658b689794c8ab9]
 
-* Tue Mar 12 2024 Mark Michelson <mmichels@redhat.com> - 23.09.3-4
-- Prepare for 23.09.4.
-[Upstream: 5ce1740aaa02ebeed561ffb6298b71035b5c908a]
+* Fri Aug 16 2024 Mark Michelson <mmichels@redhat.com> - 23.09.4-27
+- Prepare for 23.09.6.
+[Upstream: 3b523c8136099f46d8fe82ff2389d7ad733d77fc]
+
+* Fri Aug 16 2024 Mark Michelson <mmichels@redhat.com> - 23.09.4-26
+- Set release date for 23.09.5.
+[Upstream: 6582276862c7c1b7bbf879f0af0ce350a9253a78]
+
+* Wed Aug 14 2024 Xavier Simonart <xsimonar@redhat.com> - 23.09.4-25
+- ci: Add nftables to containers.
+[Upstream: 23b86e41ab8c91b10b9e187a1ebfef8f41ec0fe5]
+
+* Wed Aug 14 2024 Xavier Simonart <xsimonar@redhat.com> - 23.09.4-24
+- tests: Skip some tests if nft not installed.
+[Upstream: e43b9140e5f8f02cf86e06d69ed9c0df5d01989a]
+
+* Mon Aug 12 2024 Rosemarie O'Riorden <roriorden@redhat.com> - 23.09.4-23
+- northd: Clean up SB MAC bindings for deleted ports.
+[Upstream: 4a98b76fe4dec6029002b7c67c91a8120583006d]
+
+* Mon Aug 12 2024 Ales Musil <amusil@redhat.com> - 23.09.4-22
+- controller: Make sure the meter and group tables are initialized.
+[Upstream: 563f0b7d2a70f903f43679b18b025e10572c3332]
+
+* Fri Aug 09 2024 Dumitru Ceara <dceara@redhat.com> - 23.09.4-21
+- ci: ovn-kubernetes: Move to stable release-1.0 branch.
+[Upstream: 8e4f3ff204db3a577306f0455e2de99662d284b0]
+
+* Fri Aug 09 2024 Ilya Maximets <i.maximets@ovn.org> - 23.09.4-20
+- logical-fields: Add missing multicast matches for MLD and IGMP.
+[Upstream: ea584fd60936997cd15f2d9d3340d62c1f3b5ace]
+
+* Mon Jul 22 2024 zhangqiang45 <zhangqiang45@lenovo.com> - 23.09.4-19
+- northd: Fix issues for Forwarding_Group.
+[Upstream: 3cbd4d8e1f3c699bc378e0cab6ae980cef8725cf]
+
+* Fri Jul 19 2024 Vladislav Odintsov <odivlad@gmail.com> - 23.09.4-18
+- tests: Fix ssl-ciphers RO sb test with old openssl.
+[Upstream: aa4cd0cdd0df5d4dd202bf089f7ff6db58732a9d]
+
+* Tue Jun 25 2024 Ales Musil <amusil@redhat.com> - 23.09.4-17
+- ci: Move common build steps into script.
+[Upstream: dca6e187d6e63c6f37111aeddb05517886481751]
+
+* Tue Jun 18 2024 Dumitru Ceara <dceara@redhat.com> - 23.09.4-16
+- northd: ic: Remove unused function and fix unit test.
+[Upstream: 83c2238cbf41f6600fe024ce1df58c9800299bd6]
+
+* Tue Jun 18 2024 Dumitru Ceara <dceara@redhat.com> - 23.09.4-15
+- Revert "northd: Don't skip transit switch LSP when creating mcast groups."
+[Upstream: 5f0809be565713d3634a6c663e122c0bfb5dff92]
+
+* Tue Jun 18 2024 Dumitru Ceara <dceara@redhat.com> - 23.09.4-14
+- Revert "ovn-ic: Avoid igmp/mld traffic flooding."
+[Upstream: 848b17e907a6d8d333c8d995994d524951ad0efd]
+
+* Tue Jun 18 2024 Dumitru Ceara <dceara@redhat.com> - 23.09.4-13
+- Revert "IC: Tansit switch don't flood mcast traffic to router ports if matches igmp group."
+[Upstream: dc62643b9cb2eaa3e91bd8df4588d0b8e2aad16c]
+
+* Mon Jun 17 2024 Shibir Basak <shibir.basak@nutanix.com> - 23.09.4-12
+- controller: Send RARP/GARP for VIF post link state is up.
+[Upstream: 0539de39078ee018fe5a6962d6f2950cec0860fb]
+
+* Wed Jun 12 2024 Vladislav Odintsov <odivlad@gmail.com> - 23.09.4-11
+- controller: Store src_mac, src_ip in svc_monitor struct.
+[Upstream: d20498c4ef621934f0fb3a416c032313f29c6688]
+
+* Tue Jun 11 2024 Naveen Yerramneni <naveen.yerramneni@nutanix.com> - 23.09.4-10
+- controller: Fix issue with ct_commit encode.
+[Upstream: 24e0e2dc3bcac752480c958afd0d23420be3b5d4]
+
+* Fri Jun 07 2024 Lorenzo Bianconi <lorenzo.bianconi@redhat.com> - 23.09.4-9
+- northd: Skip arp-proxy flows if the lsp is a router port.
+[Upstream: cf6cd0f579495906ac189b4b054eb5d5276eda20]
+
+* Wed Jun 05 2024 Ales Musil <amusil@redhat.com> - 23.09.4-8
+- ovn-controller: Initialize bitmap to zero.
+[Upstream: 76d7a30f6652c9da81c81178ca5eddbf24d81323]
+
+* Wed May 29 2024 Xavier Simonart <xsimonar@redhat.com> - 23.09.4-7
+- lflow: Add missing sample flow.
+[Upstream: fb8b58913f5275563d8f80ea3658d8c5dfe55d03]
+
+* Wed May 15 2024 Ales Musil <amusil@redhat.com> - 23.09.4-6
+- controller: Avoid use after free in LB I-P.
+[Upstream: a8b1a53244ef885f840be848ae99bf4e406a96ff]
+
+* Tue May 14 2024 Xavier Simonart <xsimonar@redhat.com> - 23.09.4-5
+- northd, ic: Fix handling of ovn-appctl resume.
+[Upstream: d929ea791822c502989a688a1687fbbc6950d92f]
+
+* Fri May 10 2024 Mark Michelson <mmichels@redhat.com> - 23.09.4-4
+- Prepare for 23.09.5.
+[Upstream: d70ff69318f4ef4553ee1da32345d5243525b698]
 
