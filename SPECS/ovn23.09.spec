@@ -51,7 +51,7 @@ Summary: Open Virtual Network support
 Group: System Environment/Daemons
 URL: http://www.ovn.org/
 Version: 23.09.4
-Release: 28%{?commit0:.%{date}git%{shortcommit0}}%{?dist}
+Release: 33%{?commit0:.%{date}git%{shortcommit0}}%{?dist}
 Provides: openvswitch%{pkgver}-ovn-common = %{?epoch:%{epoch}:}%{version}-%{release}
 Obsoletes: openvswitch%{pkgver}-ovn-common < 2.11.0-1
 
@@ -127,7 +127,7 @@ BuildRequires: tcpdump
 BuildRequires: libcap-ng libcap-ng-devel
 %endif
 
-%if 0%{?rhel} == 9
+%if 0%{?rhel} >= 9
 BuildRequires: python3-scapy
 %endif
 
@@ -532,8 +532,28 @@ fi
 %{_unitdir}/ovn-controller-vtep.service
 
 %changelog
+* Tue Sep 24 2024 Ales Musil <amusil@redhat.com> - 23.09.4-33
+- northd: Fix NULL pointer deref within build_bfd_table.
+[Upstream: 8e97c06742cebac4c9bec1f95bda627aa468a2cb]
+
+* Fri Sep 20 2024 Ales Musil <amusil@redhat.com> - 23.09.4-32
+- physical: Prevent wrong FDB to be learned with multichassis port. (#FDP-620)
+[Upstream: db7c577eca3ac0a030f4a9d626935cc2fc68da07]
+
+* Thu Sep 19 2024 Xavier Simonart <xsimonar@redhat.com> - 23.09.4-31
+- ovn-controller: Fix potential assert when exiting.
+[Upstream: fa8e36f5a519b76642df1843aafb1c0852c2211b]
+
+* Tue Aug 27 2024 Mark Michelson <mmichels@redhat.com> - 23.09.4-30
+- Documentation: Add inclusive-language documentation.
+[Upstream: ec2ade138a11f9438dcf8b2e47a98045b41b5585]
+
+* Mon Aug 19 2024 Numan Siddique <numans@ovn.org> - 23.09.4-29
+- tests: Skip "IPv6 switching - megaflow check" if scapy is not installed.
+[Upstream: caa6dc96d8addd7dfb89ff0def1f7c04e69beb50]
+
 * Fri Aug 16 2024 Numan Siddique <numans@ovn.org> - 23.09.4-28
-- Reply only for the multicast ND solicitations.
+- Reply only for the multicast ND solicitations. (#FDP-728)
 [Upstream: 6b6bfd53dd10fff1925c7f5b3658b689794c8ab9]
 
 * Fri Aug 16 2024 Mark Michelson <mmichels@redhat.com> - 23.09.4-27
@@ -553,7 +573,7 @@ fi
 [Upstream: e43b9140e5f8f02cf86e06d69ed9c0df5d01989a]
 
 * Mon Aug 12 2024 Rosemarie O'Riorden <roriorden@redhat.com> - 23.09.4-23
-- northd: Clean up SB MAC bindings for deleted ports.
+- northd: Clean up SB MAC bindings for deleted ports. (#FDP-723)
 [Upstream: 4a98b76fe4dec6029002b7c67c91a8120583006d]
 
 * Mon Aug 12 2024 Ales Musil <amusil@redhat.com> - 23.09.4-22
@@ -561,11 +581,11 @@ fi
 [Upstream: 563f0b7d2a70f903f43679b18b025e10572c3332]
 
 * Fri Aug 09 2024 Dumitru Ceara <dceara@redhat.com> - 23.09.4-21
-- ci: ovn-kubernetes: Move to stable release-1.0 branch.
+- ci: ovn-kubernetes: Move to stable release-1.0 branch. (#FDP-61)
 [Upstream: 8e4f3ff204db3a577306f0455e2de99662d284b0]
 
 * Fri Aug 09 2024 Ilya Maximets <i.maximets@ovn.org> - 23.09.4-20
-- logical-fields: Add missing multicast matches for MLD and IGMP.
+- logical-fields: Add missing multicast matches for MLD and IGMP. (#FDP-728)
 [Upstream: ea584fd60936997cd15f2d9d3340d62c1f3b5ace]
 
 * Mon Jul 22 2024 zhangqiang45 <zhangqiang45@lenovo.com> - 23.09.4-19
@@ -585,7 +605,7 @@ fi
 [Upstream: 83c2238cbf41f6600fe024ce1df58c9800299bd6]
 
 * Tue Jun 18 2024 Dumitru Ceara <dceara@redhat.com> - 23.09.4-15
-- Revert "northd: Don't skip transit switch LSP when creating mcast groups."
+- Revert "northd: Don't skip transit switch LSP when creating mcast groups." (#FDP-656)
 [Upstream: 5f0809be565713d3634a6c663e122c0bfb5dff92]
 
 * Tue Jun 18 2024 Dumitru Ceara <dceara@redhat.com> - 23.09.4-14
@@ -609,7 +629,7 @@ fi
 [Upstream: 24e0e2dc3bcac752480c958afd0d23420be3b5d4]
 
 * Fri Jun 07 2024 Lorenzo Bianconi <lorenzo.bianconi@redhat.com> - 23.09.4-9
-- northd: Skip arp-proxy flows if the lsp is a router port.
+- northd: Skip arp-proxy flows if the lsp is a router port. (#FDP-96)
 [Upstream: cf6cd0f579495906ac189b4b054eb5d5276eda20]
 
 * Wed Jun 05 2024 Ales Musil <amusil@redhat.com> - 23.09.4-8
@@ -621,7 +641,7 @@ fi
 [Upstream: fb8b58913f5275563d8f80ea3658d8c5dfe55d03]
 
 * Wed May 15 2024 Ales Musil <amusil@redhat.com> - 23.09.4-6
-- controller: Avoid use after free in LB I-P.
+- controller: Avoid use after free in LB I-P. (#FDP-610)
 [Upstream: a8b1a53244ef885f840be848ae99bf4e406a96ff]
 
 * Tue May 14 2024 Xavier Simonart <xsimonar@redhat.com> - 23.09.4-5
