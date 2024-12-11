@@ -50,8 +50,8 @@ Name: %{pkgname}
 Summary: Open Virtual Network support
 Group: System Environment/Daemons
 URL: http://www.ovn.org/
-Version: 24.09.0
-Release: 41%{?commit0:.%{date}git%{shortcommit0}}%{?dist}
+Version: 24.09.1
+Release: 10%{?commit0:.%{date}git%{shortcommit0}}%{?dist}
 Provides: openvswitch%{pkgver}-ovn-common = %{?epoch:%{epoch}:}%{version}-%{release}
 Obsoletes: openvswitch%{pkgver}-ovn-common < 2.11.0-1
 
@@ -59,7 +59,7 @@ Obsoletes: openvswitch%{pkgver}-ovn-common < 2.11.0-1
 # lib/sflow*.[ch] files are SISSL
 License: ASL 2.0 and LGPLv2+ and SISSL
 
-%define ovncommit 6c74ef66a877010a7cc43da61bc90c123d2b8b9d
+%define ovncommit 972bedec0125478e2f39fb7e2d0752132f944879
 
 # Always pull an upstream release, since this is what we rebase to.
 Source: https://github.com/ovn-org/ovn/archive/%{ovncommit}.tar.gz#/ovn-%{version}.tar.gz
@@ -532,155 +532,31 @@ fi
 %{_unitdir}/ovn-controller-vtep.service
 
 %changelog
-* Fri Oct 11 2024 Xavier Simonart <xsimonar@redhat.com> - 24.09.0-41
-- ovn-ic: Fix potential segmentation violation.
-[Upstream: 0611308a7a2e58911a18d974b1e8c7b2d8f0541f]
+* Tue Nov 05 2024 Xavier Simonart <xsimonar@redhat.com> - 24.09.1-10
+- Revert "controller: Properly handle localnet flows in I+P.". (#FDP-926)
+[Upstream: e090b4ee942b65d7ffed4d1a20b6dd815625cd82]
 
-* Wed Oct 09 2024 Mohammad Heib <mheib@redhat.com> - 24.09.0-40
-- controller: Container lport install flows in MAIN chassis only. (#FDP-772)
-[Upstream: 809d4aac64c4343f3bf845f2df497be2af6cba26]
+* Mon Nov 04 2024 Dumitru Ceara <dceara@redhat.com> - 24.09.1-9
+- pinctrl: Skip non-local mac bindings in run_buffered_binding().
+[Upstream: 6448f5e364dc4df016f965cfd9345aed66e30dea]
 
-* Fri Oct 04 2024 Ales Musil <amusil@redhat.com> - 24.09.0-39
-- northd, controller: Use ct_next to get the CT state for direct SNAT. (#FDP-744)
-[Upstream: 2a60ba94f99486f1eb44134e693a8393059d4869]
+* Mon Nov 04 2024 Dumitru Ceara <dceara@redhat.com> - 24.09.1-8
+- pinctrl: Skip deleted mac bindings in run_buffered_binding().
+[Upstream: ea353473209cadb551f4b84793fdddaf6b7c3595]
 
-* Tue Oct 01 2024 Ales Musil <amusil@redhat.com> - 24.09.0-38
-- ci: Pin scapy version.
-[Upstream: 4579cb66599fedb433f8fc2fa0d9167e54feb457]
+* Mon Nov 04 2024 Dumitru Ceara <dceara@redhat.com> - 24.09.1-7
+- mac-cache: Properly handle deletion of SB mac_bindings. (#FDP-906)
+[Upstream: 8579859f516dfa07ee38e32cdebe6930d1dd3cad]
 
-* Thu Sep 26 2024 Rosemarie O'Riorden <rosemarie@redhat.com> - 24.09.0-37
-- northd: Respect --ecmp-symmetric-reply for single routes. (#FDP-786)
-[Upstream: 7b00627433f3ee066cf6a5b727fec614c5e6eb77]
+* Mon Nov 04 2024 Dumitru Ceara <dceara@redhat.com> - 24.09.1-6
+- pinctrl: Use correct map size in pinctrl_handle_put_fdb().
+[Upstream: 33a6ae53f444e7e6d79fc6bad839e8d7ddeb1b31]
 
-* Fri Sep 20 2024 Ales Musil <amusil@redhat.com> - 24.09.0-36
-- controller: Avoid quadratic complexity for multi-chassis ports.
-[Upstream: b3e47dc70ad6bd2f92ffbe64a39ae4d98c0e8398]
+* Tue Oct 29 2024 Naveen Yerramneni <naveen.yerramneni@nutanix.com> - 24.09.1-5
+- controller: Fix "use after free" issue in statctrl_run().
+[Upstream: 8eaa7d599138b24e18a18cf8c2435da4fe34a293]
 
-* Fri Sep 20 2024 Ales Musil <amusil@redhat.com> - 24.09.0-35
-- physical: Prevent wrong FDB to be learned with multichassis port. (#FDP-620)
-[Upstream: 8b3e276e228407068e0a9e72ad3e02969da2de1d]
-
-* Thu Sep 19 2024 Xavier Simonart <xsimonar@redhat.com> - 24.09.0-34
-- ovn-controller: Fix potential assert when exiting.
-[Upstream: 8488c3c0aff73d1037a4af205ac3ba2ed22106a3]
-
-* Fri Sep 13 2024 Mark Michelson <mmichels@redhat.com> - 24.09.0-33
-- Prepare for 24.09.1.
-[Upstream: 2282ae8501faa5fe9bd607a5f0a81d863441f10f]
-
-* Fri Sep 13 2024 Mark Michelson <mmichels@redhat.com> - 24.09.0-32
-- Set release date for 24.09.0.
-[Upstream: f04e445562597909038f663a5da0699183002bcf]
-
-* Wed Sep 11 2024 Xavier Simonart <xsimonar@redhat.com> - 24.09.0-31
-- tests: Fix flaky BFD system test.
-[Upstream: 7be7d8df2704eae6cc26111bc347bd0d5601fb09]
-
-* Wed Sep 11 2024 Xavier Simonart <xsimonar@redhat.com> - 24.09.0-30
-- tests: Fix flaky ACL Sampling system tests.
-[Upstream: 88e80a3b8ef21fef7418b03c49735dfd6af11931]
-
-* Wed Sep 11 2024 Xavier Simonart <xsimonar@redhat.com> - 24.09.0-29
-- tests: Fix multiple ovn-ic race conditions.
-[Upstream: 2e6cdfdf18da671d462bc2b575cd48fa20a7e903]
-
-* Wed Sep 11 2024 Xavier Simonart <xsimonar@redhat.com> - 24.09.0-28
-- tests: Fix flaky "load-balancer template IPv4".
-[Upstream: 1a69a5d4c7fc37c3aee8e4fa07fe50aada59b997]
-
-* Wed Sep 11 2024 Xavier Simonart <xsimonar@redhat.com> - 24.09.0-27
-- tests: Fix flaky "Sampling_App incremental processing".
-[Upstream: ecdc7bb7b46e16321679b9a3f064897f7cae90cd]
-
-* Wed Sep 11 2024 Xavier Simonart <xsimonar@redhat.com> - 24.09.0-26
-- tests: Fix flaky "MAC binding aging".
-[Upstream: afed92ce6839473fd56278aa1879ad5e6b5c086e]
-
-* Wed Sep 11 2024 Ilya Maximets <i.maximets@ovn.org> - 24.09.0-25
-- ovs: Move the submodule to the official v3.4.0 release.
-[Upstream: 2f14de89f05d1fce901d374e3f2dd7e9d6e50365]
-
-* Wed Sep 11 2024 Lorenzo Bianconi <lorenzo.bianconi@redhat.com> - 24.09.0-24
-- controller: Do not remove snat-ct-zone requested by the CMS. (#FDP-773)
-[Upstream: 76bd54eb36d52d1b3fa663d185f53dcaa2cff06b]
-
-* Tue Sep 03 2024 Vladislav Odintsov <odivlad@gmail.com> - 24.09.0-23
-- news: Fix indentation for an entry.
-[Upstream: 360f669b16ec2ed64657ea1d4c75b73263812bad]
-
-* Thu Aug 29 2024 Ales Musil <amusil@redhat.com> - 24.09.0-22
-- pinctrl: Explicitly set ICMPv6 code for packet too big. (#FDP-763)
-[Upstream: 8efac26f6637fc35fd1d3e5b41b935ebcb074a1d]
-
-* Wed Aug 28 2024 Ales Musil <amusil@redhat.com> - 24.09.0-21
-- tests: Prevent netcat from forking.
-[Upstream: dc5b666d7dba02c0a5617605463967c86739568e]
-
-* Tue Aug 27 2024 Mark Michelson <mmichels@redhat.com> - 24.09.0-20
-- Documentation: Add inclusive-language documentation.
-[Upstream: ea24d593e921c1e35fe281b9c1de449ab7b5c56f]
-
-* Tue Aug 27 2024 Lorenzo Bianconi <lorenzo.bianconi@redhat.com> - 24.09.0-19
-- Revert "northd: Introduce ECMP_Nexthop table in SB db.". (#FDP-750)
-[Upstream: cb8e5433281b8ab5f3a65e52e41f46839e32d4fc]
-
-* Tue Aug 27 2024 Lorenzo Bianconi <lorenzo.bianconi@redhat.com> - 24.09.0-18
-- Revert "northd: Add nexhop id in ct_label.label.". (#FDP-750)
-[Upstream: 7b937370bb4befb0d69f310f14d6068589d6740c]
-
-* Tue Aug 27 2024 Lorenzo Bianconi <lorenzo.bianconi@redhat.com> - 24.09.0-17
-- Revert "ofctrl: Introduce ecmp_nexthop_monitor.". (#FDP-750)
-[Upstream: 42148ffe8c6aa95f732f4c2444b4d10dbbf2fd93]
-
-* Thu Aug 22 2024 Lorenzo Bianconi <lorenzo.bianconi@redhat.com> - 24.09.0-16
-- northd: Make bfd_connections static in build_parsed_routes.
-[Upstream: fc8a015434f18b6b8ef05b11179f89d099fee2ce]
-
-* Thu Aug 22 2024 Lorenzo Bianconi <lorenzo.bianconi@redhat.com> - 24.09.0-15
-- northd: Get rid of bfd_connections in bfd_sync_data.
-[Upstream: f29fc462e3e5313d6e7bb234fb7864c587e11c32]
-
-* Thu Aug 22 2024 Lorenzo Bianconi <lorenzo.bianconi@redhat.com> - 24.09.0-14
-- northd: Optimize lookup in bfd_is_port_running.
-[Upstream: 8b08b23dc14130e6e5425f132a5be8a2866f8b54]
-
-* Thu Aug 22 2024 Lorenzo Bianconi <lorenzo.bianconi@redhat.com> - 24.09.0-13
-- northd: Introduce bfd_sync_data data structure.
-[Upstream: 8f085f0bd1c0f70b0260729d6b4ad4223b920d54]
-
-* Tue Aug 20 2024 Numan Siddique <numans@ovn.org> - 24.09.0-12
-- northd: Fix potential crash when creating chassisredirect port.
-[Upstream: 97fc54f10f2c55a30df01d8f2c4f772d0960c114]
-
-* Mon Aug 19 2024 Numan Siddique <numans@ovn.org> - 24.09.0-11
-- tests: Skip "IPv6 switching - megaflow check" if scapy is not installed.
-[Upstream: 34fa3c1d4db31e2b840e6592b418f53dc6efcf5a]
-
-* Fri Aug 16 2024 Numan Siddique <numans@ovn.org> - 24.09.0-10
-- Reply only for the multicast ND solicitations. (#FDP-728)
-[Upstream: 30a502e9f3a8f66370acdc9b4c1c2ae96af5451f]
-
-* Wed Aug 14 2024 Xavier Simonart <xsimonar@redhat.com> - 24.09.0-9
-- multinode: Fix test "ovn multinode NAT ...".
-[Upstream: 0fbe412a1e96790f16c9015f89473c30730966ce]
-
-* Wed Aug 14 2024 Xavier Simonart <xsimonar@redhat.com> - 24.09.0-8
-- multinode: Increase maximum execution time.
-[Upstream: 155637d986730dd5af18b936f3ac736931d164fe]
-
-* Tue Aug 13 2024 Martin Kalcok <martin.kalcok@canonical.com> - 24.09.0-7
-- northd: Routing protocol port redirection.
-[Upstream: 158597a1fa4ef253e3c461da9eaf26b638d68b69]
-
-* Mon Aug 12 2024 Rosemarie O'Riorden <roriorden@redhat.com> - 24.09.0-6
-- northd: Clean up SB MAC bindings for deleted ports. (#FDP-723)
-[Upstream: 11d92550b15c4aa03cc28386d89fb09df47aa2b5]
-
-* Mon Aug 12 2024 Ales Musil <amusil@redhat.com> - 24.09.0-5
-- controller: Make sure the meter and group tables are initialized.
-[Upstream: 4ded211f808185da5ff16a67d6daf1759204cbab]
-
-* Mon Aug 12 2024 Ilya Maximets <i.maximets@ovn.org> - 24.09.0-4
-- github: containers: Fix job condition.
-[Upstream: 07d51ea3cbf17f1fa354d5982d4026ac15c94d40]
+* Fri Oct 18 2024 Mark Michelson <mmichels@redhat.com> - 24.09.1-4
+- Prepare for 24.09.2.
+[Upstream: ed12a2c39291b224b855620f415c97e7a834ed2c]
 
