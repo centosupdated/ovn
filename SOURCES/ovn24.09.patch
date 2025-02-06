@@ -1,645 +1,1426 @@
 diff --git a/NEWS b/NEWS
-index a8624f0b4..382794657 100644
+index 3a200c3b1..e8d89f528 100644
 --- a/NEWS
 +++ b/NEWS
-@@ -1,3 +1,6 @@
-+OVN v24.09.2 - xx xxx xxxx
+@@ -1,3 +1,9 @@
++OVN v24.09.3 - xx xxx xxxx
 +--------------------------
++   - Improved handling of IPv6 traffic by enabling address prefix tracking
++     in OVS for both IPv4 and IPv6 addresses, whenever possible, reducing
++     the amount of IPv6 datapath flows.
 +
- OVN v24.09.1 - 18 Oct 2024
+ OVN v24.09.2 - 21 Jan 2025
  --------------------------
    - Bug fixes
+diff --git a/TODO.rst b/TODO.rst
+index 17d539ad6..01370e38b 100644
+--- a/TODO.rst
++++ b/TODO.rst
+@@ -130,3 +130,6 @@ OVN To-do List
+   * Move the lflow build parallel processing from northd.c to lflow-mgr.c
+     This would also ensure that the variables declared in northd.c
+     (eg. thread_lflow_counter) are not externed in lflow-mgr.c.
++
++* Remove OVS database schema parsing from features.c once server side column
++  types are available through IDL.
 diff --git a/configure.ac b/configure.ac
-index 53c834faa..a6ca69a30 100644
+index a6ca69a30..85643ae73 100644
 --- a/configure.ac
 +++ b/configure.ac
 @@ -13,7 +13,7 @@
  # limitations under the License.
  
  AC_PREREQ(2.63)
--AC_INIT(ovn, 24.09.1, bugs@openvswitch.org)
-+AC_INIT(ovn, 24.09.2, bugs@openvswitch.org)
+-AC_INIT(ovn, 24.09.2, bugs@openvswitch.org)
++AC_INIT(ovn, 24.09.3, bugs@openvswitch.org)
  AC_CONFIG_MACRO_DIR([m4])
  AC_CONFIG_AUX_DIR([build-aux])
  AC_CONFIG_HEADERS([config.h])
 diff --git a/controller/mac-cache.c b/controller/mac-cache.c
-index de45d7a6a..d6ba9e20e 100644
+index d6ba9e20e..d00b571f7 100644
 --- a/controller/mac-cache.c
 +++ b/controller/mac-cache.c
-@@ -142,21 +142,18 @@ mac_cache_thresholds_clear(struct mac_cache_data *data)
+@@ -36,6 +36,12 @@ mac_binding_data_hash(const struct mac_binding_data *mb_data);
+ static inline bool
+ mac_binding_data_equals(const struct mac_binding_data *a,
+                         const struct mac_binding_data *b);
++static void mac_binding_update_log(const char *action,
++                                   const struct mac_binding_data *,
++                                   bool print_times,
++                                   const struct mac_cache_threshold *,
++                                   int64_t idle_age_ms,
++                                   uint64_t since_updated_ms);
+ static uint32_t
+ fdb_data_hash(const struct fdb_data *fdb_data);
+ static inline bool
+@@ -83,7 +89,16 @@ mac_cache_threshold_add(struct mac_cache_data *data,
+     threshold = xmalloc(sizeof *threshold);
+     threshold->dp_key = dp->tunnel_key;
+     threshold->value = value;
+-    threshold->dump_period = (3 * value) / 4;
++    threshold->dump_period = value / 2;
++    threshold->cooldown_period = value / 4;
++
++    /* (cooldown_period + dump_period) is the maximum time the timestamp may
++     * be not updated.  So, the sum of those times must be lower than the
++     * threshold, otherwise we may fail to update an active MAC binding in
++     * time and risk it being removed.  Giving it an extra 1/10 of the time
++     * for all the processing that needs to happen. */
++    ovs_assert(threshold->cooldown_period + threshold->dump_period
++               < (9 * value) / 10);
+ 
+     hmap_insert(&data->thresholds, &threshold->hmap_node, dp->tunnel_key);
  }
- 
+@@ -144,8 +159,8 @@ mac_cache_thresholds_clear(struct mac_cache_data *data)
  /* MAC binding. */
--struct mac_binding *
-+void
+ void
  mac_binding_add(struct hmap *map, struct mac_binding_data mb_data,
-                 long long timestamp) {
- 
+-                long long timestamp) {
+-
++                const struct sbrec_mac_binding *smb, long long timestamp)
++{
      struct mac_binding *mb = mac_binding_find(map, &mb_data);
      if (!mb) {
          mb = xmalloc(sizeof *mb);
--        mb->sbrec_mb = NULL;
-         hmap_insert(map, &mb->hmap_node, mac_binding_data_hash(&mb_data));
+@@ -153,11 +168,15 @@ mac_binding_add(struct hmap *map, struct mac_binding_data mb_data,
      }
  
      mb->data = mb_data;
++    mb->sbrec = smb;
      mb->timestamp = timestamp;
--
--    return mb;
++    mac_binding_update_log("Added", &mb_data, false, NULL, 0, 0);
  }
  
  void
-@@ -181,24 +178,37 @@ mac_binding_find(const struct hmap *map,
+-mac_binding_remove(struct hmap *map, struct mac_binding *mb) {
++mac_binding_remove(struct hmap *map, struct mac_binding *mb)
++{
++    mac_binding_update_log("Removed", &mb->data, false, NULL, 0, 0);
+     hmap_remove(map, &mb->hmap_node);
+     free(mb);
  }
- 
- bool
--mac_binding_data_from_sbrec(struct mac_binding_data *data,
--                            const struct sbrec_mac_binding *mb,
--                            struct ovsdb_idl_index *sbrec_pb_by_name)
-+mac_binding_data_parse(struct mac_binding_data *data,
-+                       uint32_t dp_key, uint32_t port_key,
-+                       const char *ip_str, const char *mac_str)
- {
--    const struct sbrec_port_binding *pb =
--            lport_lookup_by_name(sbrec_pb_by_name, mb->logical_port);
-+    struct eth_addr mac;
-+    struct in6_addr ip;
- 
--    if (!pb || !pb->datapath || !ip46_parse(mb->ip, &data->ip) ||
--        !eth_addr_from_string(mb->mac, &data->mac)) {
-+    if (!ip46_parse(ip_str, &ip) || !eth_addr_from_string(mac_str, &mac)) {
-         static struct vlog_rate_limit rl = VLOG_RATE_LIMIT_INIT(5, 1);
--        VLOG_WARN_RL(&rl, "Couldn't parse MAC binding: ip=%s, mac=%s, "
--                     "logical_port=%s", mb->ip, mb->mac, mb->logical_port);
-+        VLOG_WARN_RL(&rl, "Couldn't parse MAC binding: ip=%s, mac=%s",
-+                     ip_str, mac_str);
+@@ -208,7 +227,7 @@ mac_binding_data_from_sbrec(struct mac_binding_data *data,
          return false;
      }
  
--    data->dp_key = mb->datapath->tunnel_key;
--    data->port_key = pb->tunnel_key;
-+    mac_binding_data_init(data, dp_key, port_key, ip, mac);
-+    return true;
-+}
-+
-+bool
-+mac_binding_data_from_sbrec(struct mac_binding_data *data,
-+                            const struct sbrec_mac_binding *mb)
-+{
-+    /* This explicitly sets the port_key to 0 as port_binding tunnel_keys
-+     * can change.  Instead use add the SB.MAC_Binding UUID as key; this
-+     * makes the mac_binding_data key unique. */
-+    if (!mac_binding_data_parse(data, mb->datapath->tunnel_key, 0,
-+                                mb->ip, mb->mac)) {
-+        return false;
-+    }
- 
-+    data->sbrec = mb;
+-    data->sbrec = mb;
++    data->cookie = mb->header_.uuid.parts[0];
      return true;
  }
  
-@@ -211,6 +221,30 @@ mac_bindings_clear(struct hmap *map)
+@@ -221,44 +240,31 @@ mac_bindings_clear(struct hmap *map)
      }
  }
  
+-void
+-mac_bindings_to_string(const struct hmap *map, struct ds *out_data)
++static void
++mac_binding_data_to_string(const struct mac_binding_data *data,
++                           struct ds *out_data)
+ {
+-    struct mac_binding *mb;
+-    HMAP_FOR_EACH (mb, hmap_node, map) {
+-        char ip[INET6_ADDRSTRLEN];
++    char ip[INET6_ADDRSTRLEN];
+ 
+-        if (!ipv6_string_mapped(ip, &mb->data.ip)) {
+-            continue;
+-        }
+-        if (mb->data.sbrec) {
+-            ds_put_format(out_data, "SB UUID: " UUID_FMT ", ",
+-                          UUID_ARGS(&mb->data.sbrec->header_.uuid));
+-        } else {
+-            ds_put_cstr(out_data, "SB UUID: <none>, ");
+-        }
+-        ds_put_format(out_data, "datapath-key: %"PRIu32", "
+-                                "port-key: %"PRIu32", "
+-                                "ip: %s, mac: " ETH_ADDR_FMT "\n",
+-                      mb->data.dp_key, mb->data.port_key,
+-                      ip, ETH_ADDR_ARGS(mb->data.mac));
++    if (!ipv6_string_mapped(ip, &data->ip)) {
++        return;
+     }
++    ds_put_format(out_data, "cookie: 0x%08"PRIx64", "
++                            "datapath-key: %"PRIu32", "
++                            "port-key: %"PRIu32", "
++                            "ip: %s, mac: " ETH_ADDR_FMT,
++                  data->cookie, data->dp_key, data->port_key,
++                  ip, ETH_ADDR_ARGS(data->mac));
+ }
+ 
+-bool
+-sb_mac_binding_updated(const struct sbrec_mac_binding *mb)
 +void
 +mac_bindings_to_string(const struct hmap *map, struct ds *out_data)
-+{
+ {
+-    bool updated = false;
+-    for (size_t i = 0; i < SBREC_MAC_BINDING_N_COLUMNS; i++) {
+-        /* Ignore timestamp update as this does not affect the existing nodes
+-         * at all. */
+-        if (i == SBREC_MAC_BINDING_COL_TIMESTAMP) {
+-            continue;
+-        }
+-        updated |= sbrec_mac_binding_is_updated(mb, i);
 +    struct mac_binding *mb;
 +    HMAP_FOR_EACH (mb, hmap_node, map) {
-+        char ip[INET6_ADDRSTRLEN];
-+
-+        if (!ipv6_string_mapped(ip, &mb->data.ip)) {
-+            continue;
-+        }
-+        if (mb->data.sbrec) {
-+            ds_put_format(out_data, "SB UUID: " UUID_FMT ", ",
-+                          UUID_ARGS(&mb->data.sbrec->header_.uuid));
-+        } else {
-+            ds_put_cstr(out_data, "SB UUID: <none>, ");
-+        }
-+        ds_put_format(out_data, "datapath-key: %"PRIu32", "
-+                                "port-key: %"PRIu32", "
-+                                "ip: %s, mac: " ETH_ADDR_FMT "\n",
-+                      mb->data.dp_key, mb->data.port_key,
-+                      ip, ETH_ADDR_ARGS(mb->data.mac));
-+    }
-+}
-+
- bool
- sb_mac_binding_updated(const struct sbrec_mac_binding *mb)
- {
-@@ -382,9 +416,9 @@ mac_binding_stats_run(struct ovs_list *stats_list, uint64_t *req_delay,
-          * used on this chassis. Also make sure that we don't update the
-          * timestamp more than once during the dump period. */
-         if (stats->idle_age_ms < threshold->value &&
--                (timewall_now - mb->sbrec_mb->timestamp) >=
-+                (timewall_now - mb->data.sbrec->timestamp) >=
-             threshold->dump_period) {
--            sbrec_mac_binding_set_timestamp(mb->sbrec_mb, timewall_now);
-+            sbrec_mac_binding_set_timestamp(mb->data.sbrec, timewall_now);
-         }
- 
-         free(stats);
-@@ -608,7 +642,9 @@ mac_cache_stats_destroy(struct ovs_list *stats_list)
- static uint32_t
- mac_binding_data_hash(const struct mac_binding_data *mb_data)
- {
--    uint32_t hash = 0;
-+    uint32_t hash = mb_data->sbrec
-+                    ? uuid_hash(&mb_data->sbrec->header_.uuid)
-+                    : 0;
- 
-     hash = hash_add(hash, mb_data->port_key);
-     hash = hash_add(hash, mb_data->dp_key);
-@@ -621,9 +657,10 @@ static inline bool
- mac_binding_data_equals(const struct mac_binding_data *a,
-                         const struct mac_binding_data *b)
- {
--    return a->port_key == b->port_key &&
-+    return a->sbrec == b->sbrec &&
-+           a->port_key == b->port_key &&
-            a->dp_key == b->dp_key &&
--            ipv6_addr_equals(&a->ip, &b->ip);
-+           ipv6_addr_equals(&a->ip, &b->ip);
++        mac_binding_data_to_string(&mb->data, out_data);
++        ds_put_char(out_data, '\n');
+     }
+-
+-    return updated || sbrec_mac_binding_is_deleted(mb);
  }
  
- static uint32_t
-diff --git a/controller/mac-cache.h b/controller/mac-cache.h
-index b94e7a1cf..b5fb563ae 100644
---- a/controller/mac-cache.h
-+++ b/controller/mac-cache.h
-@@ -52,6 +52,7 @@ struct mac_cache_threshold {
- 
- struct mac_binding_data {
-     /* Keys. */
-+    const struct sbrec_mac_binding *sbrec; /* Only the UUID is used as key.*/
-     uint32_t port_key;
-     uint32_t dp_key;
-     struct in6_addr ip;
-@@ -63,8 +64,6 @@ struct mac_binding {
-     struct hmap_node hmap_node;
-     /* Common data to identify MAC binding. */
-     struct mac_binding_data data;
--    /* Reference to the SB MAC binding record (Might be NULL). */
--    const struct sbrec_mac_binding *sbrec_mb;
-     /* User specified timestamp (in ms) */
-     long long timestamp;
- };
-@@ -128,20 +127,37 @@ void mac_cache_thresholds_sync(struct mac_cache_data *data,
- void mac_cache_thresholds_clear(struct mac_cache_data *data);
- 
- /* MAC binding. */
--struct mac_binding *mac_binding_add(struct hmap *map,
--                                    struct mac_binding_data mb_data,
--                                    long long timestamp);
-+
-+static inline void
-+mac_binding_data_init(struct mac_binding_data *data,
-+                      uint32_t dp_key, uint32_t port_key,
-+                      struct in6_addr ip, struct eth_addr mac)
-+{
-+    *data = (struct mac_binding_data) {
-+        .sbrec = NULL,
-+        .dp_key = (dp_key),
-+        .port_key = (port_key),
-+        .ip = (ip),
-+        .mac = (mac),
-+    };
-+}
-+
-+void mac_binding_add(struct hmap *map, struct mac_binding_data mb_data,
-+                     long long timestamp);
- 
- void mac_binding_remove(struct hmap *map, struct mac_binding *mb);
- 
- struct mac_binding *mac_binding_find(const struct hmap *map,
-                                      const struct mac_binding_data *mb_data);
- 
-+bool mac_binding_data_parse(struct mac_binding_data *data,
-+                            uint32_t dp_key, uint32_t port_key,
-+                            const char *ip_str, const char *mac_str);
- bool mac_binding_data_from_sbrec(struct mac_binding_data *data,
--                                 const struct sbrec_mac_binding *mb,
--                                 struct ovsdb_idl_index *sbrec_pb_by_name);
-+                                 const struct sbrec_mac_binding *mb);
- 
- void mac_bindings_clear(struct hmap *map);
-+void mac_bindings_to_string(const struct hmap *map, struct ds *out_data);
- 
- bool sb_mac_binding_updated(const struct sbrec_mac_binding *mb);
- 
-diff --git a/controller/ovn-controller.c b/controller/ovn-controller.c
-index 3b2a0d6bb..ecff36f7a 100644
---- a/controller/ovn-controller.c
-+++ b/controller/ovn-controller.c
-@@ -101,6 +101,7 @@ static unixctl_cb_func debug_status_execution;
- static unixctl_cb_func debug_dump_local_bindings;
- static unixctl_cb_func debug_dump_related_lports;
- static unixctl_cb_func debug_dump_local_template_vars;
-+static unixctl_cb_func debug_dump_local_mac_bindings;
- static unixctl_cb_func debug_dump_lflow_conj_ids;
- static unixctl_cb_func lflow_cache_flush_cmd;
- static unixctl_cb_func lflow_cache_show_stats_cmd;
-@@ -2920,26 +2921,22 @@ en_lb_data_cleanup(void *data)
- 
- static void
- mac_binding_add_sb(struct mac_cache_data *data,
--                   const struct sbrec_mac_binding *smb,
--                   struct ovsdb_idl_index *sbrec_pb_by_name)
-+                   const struct sbrec_mac_binding *smb)
- {
-     struct mac_binding_data mb_data;
--    if (!mac_binding_data_from_sbrec(&mb_data, smb, sbrec_pb_by_name)) {
-+    if (!mac_binding_data_from_sbrec(&mb_data, smb)) {
-         return;
-     }
- 
--    struct mac_binding *mb = mac_binding_add(&data->mac_bindings, mb_data, 0);
--
--    mb->sbrec_mb = smb;
-+    mac_binding_add(&data->mac_bindings, mb_data, 0);
+ const struct sbrec_mac_binding *
+@@ -332,22 +338,6 @@ fdb_find(const struct hmap *map, const struct fdb_data *fdb_data)
+     return NULL;
  }
  
- static void
- mac_binding_remove_sb(struct mac_cache_data *data,
--                      const struct sbrec_mac_binding *smb,
--                      struct ovsdb_idl_index *sbrec_pb_by_name)
-+                      const struct sbrec_mac_binding *smb)
- {
-     struct mac_binding_data mb_data;
--    if (!mac_binding_data_from_sbrec(&mb_data, smb, sbrec_pb_by_name)) {
-+    if (!mac_binding_data_from_sbrec(&mb_data, smb)) {
-         return;
-     }
- 
-@@ -2983,8 +2980,7 @@ fdb_remove_sb(struct mac_cache_data *data, const struct sbrec_fdb *sfdb)
- static void
- mac_cache_mb_handle_for_datapath(struct mac_cache_data *data,
-                                  const struct sbrec_datapath_binding *dp,
--                                 struct ovsdb_idl_index *sbrec_mb_by_dp,
--                                 struct ovsdb_idl_index *sbrec_pb_by_name)
-+                                 struct ovsdb_idl_index *sbrec_mb_by_dp)
- {
-     bool has_threshold = mac_cache_threshold_find(data, dp->tunnel_key);
- 
-@@ -2995,9 +2991,9 @@ mac_cache_mb_handle_for_datapath(struct mac_cache_data *data,
-     const struct sbrec_mac_binding *mb;
-     SBREC_MAC_BINDING_FOR_EACH_EQUAL (mb, mb_index_row, sbrec_mb_by_dp) {
-         if (has_threshold) {
--            mac_binding_add_sb(data, mb, sbrec_pb_by_name);
-+            mac_binding_add_sb(data, mb);
-         } else {
--            mac_binding_remove_sb(data, mb, sbrec_pb_by_name);
-+            mac_binding_remove_sb(data, mb);
-         }
-     }
- 
-@@ -3052,10 +3048,6 @@ en_mac_cache_run(struct engine_node *node, void *data)
-             engine_ovsdb_node_get_index(
-                     engine_get_input("SB_mac_binding", node),
-                     "datapath");
--    struct ovsdb_idl_index *sbrec_pb_by_name =
--            engine_ovsdb_node_get_index(
--                    engine_get_input("SB_port_binding", node),
--                    "name");
-     struct ovsdb_idl_index *sbrec_fdb_by_dp_key =
-             engine_ovsdb_node_get_index(
-                     engine_get_input("SB_fdb", node),
-@@ -3074,7 +3066,7 @@ en_mac_cache_run(struct engine_node *node, void *data)
- 
-         mac_cache_threshold_add(cache_data, sbrec_dp);
-         mac_cache_mb_handle_for_datapath(cache_data, sbrec_dp,
--                                         sbrec_mb_by_dp, sbrec_pb_by_name);
-+                                         sbrec_mb_by_dp);
-         mac_cache_fdb_handle_for_datapath(cache_data, sbrec_dp,
-                                           sbrec_fdb_by_dp_key);
-     }
-@@ -3090,11 +3082,6 @@ mac_cache_sb_mac_binding_handler(struct engine_node *node, void *data)
-             engine_get_input_data("runtime_data", node);
-     const struct sbrec_mac_binding_table *mb_table =
-             EN_OVSDB_GET(engine_get_input("SB_mac_binding", node));
--    struct ovsdb_idl_index *sbrec_pb_by_name =
--            engine_ovsdb_node_get_index(
--                    engine_get_input("SB_port_binding", node),
--                    "name");
+-bool
+-sb_fdb_updated(const struct sbrec_fdb *fdb)
+-{
+-    bool updated = false;
+-    for (size_t i = 0; i < SBREC_FDB_N_COLUMNS; i++) {
+-        /* Ignore timestamp update as this does not affect the existing nodes
+-         * at all. */
+-        if (i == SBREC_FDB_COL_TIMESTAMP) {
+-            continue;
+-        }
+-        updated |= sbrec_fdb_is_updated(fdb, i);
+-    }
 -
-     size_t previous_size = hmap_count(&cache_data->mac_bindings);
+-    return updated || sbrec_fdb_is_deleted(fdb);
+-}
+-
+ void
+ fdbs_clear(struct hmap *map)
+ {
+@@ -379,7 +369,9 @@ mac_binding_stats_process_flow_stats(struct ovs_list *stats_list,
  
-     const struct sbrec_mac_binding *sbrec_mb;
-@@ -3104,8 +3091,7 @@ mac_cache_sb_mac_binding_handler(struct engine_node *node, void *data)
-         }
- 
-         if (!sbrec_mac_binding_is_new(sbrec_mb)) {
--            mac_binding_remove_sb(cache_data, sbrec_mb,
--                                  sbrec_pb_by_name);
-+            mac_binding_remove_sb(cache_data, sbrec_mb);
-         }
- 
-         if (sbrec_mac_binding_is_deleted(sbrec_mb) ||
-@@ -3116,7 +3102,7 @@ mac_cache_sb_mac_binding_handler(struct engine_node *node, void *data)
- 
-         if (mac_cache_threshold_find(cache_data,
-                                      sbrec_mb->datapath->tunnel_key)) {
--            mac_binding_add_sb(cache_data, sbrec_mb, sbrec_pb_by_name);
-+            mac_binding_add_sb(cache_data, sbrec_mb);
-         }
-     }
- 
-@@ -3177,10 +3163,6 @@ mac_cache_runtime_data_handler(struct engine_node *node, void *data OVS_UNUSED)
-             engine_ovsdb_node_get_index(
-                     engine_get_input("SB_mac_binding", node),
-                     "datapath");
--    struct ovsdb_idl_index *sbrec_pb_by_name =
--            engine_ovsdb_node_get_index(
--                    engine_get_input("SB_port_binding", node),
--                    "name");
-     struct ovsdb_idl_index *sbrec_fdb_by_dp_key =
-             engine_ovsdb_node_get_index(
-                     engine_get_input("SB_fdb", node),
-@@ -3205,7 +3187,7 @@ mac_cache_runtime_data_handler(struct engine_node *node, void *data OVS_UNUSED)
- 
-     HMAP_FOR_EACH (tdp, node, &rt_data->tracked_dp_bindings) {
-         mac_cache_mb_handle_for_datapath(cache_data, tdp->dp,
--                                         sbrec_mb_by_dp, sbrec_pb_by_name);
-+                                         sbrec_mb_by_dp);
- 
-         mac_cache_fdb_handle_for_datapath(cache_data, tdp->dp,
-                                           sbrec_fdb_by_dp_key);
-@@ -3231,10 +3213,6 @@ mac_cache_sb_datapath_binding_handler(struct engine_node *node, void *data)
-             engine_ovsdb_node_get_index(
-                     engine_get_input("SB_mac_binding", node),
-                     "datapath");
--    struct ovsdb_idl_index *sbrec_pb_by_name =
--            engine_ovsdb_node_get_index(
--                    engine_get_input("SB_port_binding", node),
--                    "name");
-     struct ovsdb_idl_index *sbrec_fdb_by_dp_key =
-             engine_ovsdb_node_get_index(
-                     engine_get_input("SB_fdb", node),
-@@ -3262,7 +3240,7 @@ mac_cache_sb_datapath_binding_handler(struct engine_node *node, void *data)
- 
-     SBREC_DATAPATH_BINDING_TABLE_FOR_EACH_TRACKED (sbrec_dp, dp_table) {
-         mac_cache_mb_handle_for_datapath(cache_data, sbrec_dp,
--                                         sbrec_mb_by_dp, sbrec_pb_by_name);
-+                                         sbrec_mb_by_dp);
- 
-         mac_cache_fdb_handle_for_datapath(cache_data, sbrec_dp,
-                                           sbrec_fdb_by_dp_key);
-@@ -5324,6 +5302,10 @@ main(int argc, char *argv[])
-                              debug_dump_local_template_vars,
-                              &template_vars_data->local_templates);
- 
-+    unixctl_command_register("debug/dump-mac-bindings", "", 0, 0,
-+                             debug_dump_local_mac_bindings,
-+                             &mac_cache_data->mac_bindings);
-+
-     unixctl_command_register("debug/ignore-startup-delay", "", 0, 0,
-                              debug_ignore_startup_delay, NULL);
- 
-@@ -5521,34 +5503,33 @@ main(int argc, char *argv[])
- 
-                     stopwatch_start(CONTROLLER_LOOP_STOPWATCH_NAME,
-                                     time_msec());
--                    if (ovnsb_idl_txn) {
--                        if (ofctrl_has_backlog()) {
--                            /* When there are in-flight messages pending to
--                             * ovs-vswitchd, we should hold on recomputing so
--                             * that the previous flow installations won't be
--                             * delayed.  However, we still want to try if
--                             * recompute is not needed and we can quickly
--                             * incrementally process the new changes, to avoid
--                             * unnecessarily forced recomputes later on.  This
--                             * is because the OVSDB change tracker cannot
--                             * preserve tracked changes across iterations.  If
--                             * change tracking is improved, we can simply skip
--                             * this round of engine_run and continue processing
--                             * acculated changes incrementally later when
--                             * ofctrl_has_backlog() returns false. */
--                            engine_run(false);
--                        } else {
--                            engine_run(true);
--                        }
--                    } else {
--                        /* Even if there's no SB DB transaction available,
--                         * try to run the engine so that we can handle any
--                         * incremental changes that don't require a recompute.
--                         * If a recompute is required, the engine will cancel,
--                         * triggerring a full run in the next iteration.
--                         */
--                        engine_run(false);
--                    }
-+
-+                    /* Recompute is not allowed in following cases: */
-+                    /* 1. No ovnsb_idl_txn  */
-+                    /* Even if there's no SB DB transaction available,
-+                    * try to run the engine so that we can handle any
-+                    * incremental changes that don't require a recompute.
-+                    * If a recompute is required, the engine will cancel,
-+                    * triggerring a full run in the next iteration.
-+                    */
-+                    /* 2. ofctrl_has_backlog */
-+                    /* When there are in-flight messages pending to
-+                     * ovs-vswitchd, we should hold on recomputing so
-+                     * that the previous flow installations won't be
-+                     * delayed.  However, we still want to try if
-+                     * recompute is not needed and we can quickly
-+                     * incrementally process the new changes, to avoid
-+                     * unnecessarily forced recomputes later on.  This
-+                     * is because the OVSDB change tracker cannot
-+                     * preserve tracked changes across iterations.  If
-+                     * change tracking is improved, we can simply skip
-+                     * this round of engine_run and continue processing
-+                     * acculated changes incrementally later when
-+                     * ofctrl_has_backlog() returns false. */
-+
-+                    bool recompute_allowed = (ovnsb_idl_txn &&
-+                                              !ofctrl_has_backlog());
-+                    engine_run(recompute_allowed);
-                     stopwatch_stop(CONTROLLER_LOOP_STOPWATCH_NAME,
-                                    time_msec());
-                     if (engine_has_updated()) {
-@@ -5670,6 +5651,7 @@ main(int argc, char *argv[])
-                         }
-                     }
- 
-+                    mac_cache_data = engine_get_data(&en_mac_cache);
-                     if (mac_cache_data) {
-                         statctrl_run(ovnsb_idl_txn, mac_cache_data);
-                     }
-@@ -6255,6 +6237,19 @@ debug_dump_local_template_vars(struct unixctl_conn *conn, int argc OVS_UNUSED,
-     ds_destroy(&tv_str);
+     stats->idle_age_ms = ofp_stats->idle_age * 1000;
+     stats->data.mb = (struct mac_binding_data) {
+-        .port_key = ofp_stats->match.flow.regs[MFF_LOG_INPORT - MFF_REG0],
++        .cookie = ntohll(ofp_stats->cookie),
++        /* The port_key must be zero to match mac_binding_data_from_sbrec. */
++        .port_key = 0,
+         .dp_key = ntohll(ofp_stats->match.flow.metadata),
+         .mac = ofp_stats->match.flow.dl_src
+     };
+@@ -393,6 +385,33 @@ mac_binding_stats_process_flow_stats(struct ovs_list *stats_list,
+     ovs_list_push_back(stats_list, &stats->list_node);
  }
  
 +static void
-+debug_dump_local_mac_bindings(struct unixctl_conn *conn, int argc OVS_UNUSED,
-+                               const char *argv[] OVS_UNUSED,
-+                               void *mac_bindings)
++mac_binding_update_log(const char *action,
++                       const struct mac_binding_data *data,
++                       bool print_times,
++                       const struct mac_cache_threshold *threshold,
++                       int64_t idle_age_ms, uint64_t since_updated_ms)
 +{
-+    struct ds mb_str = DS_EMPTY_INITIALIZER;
++    if (!VLOG_IS_DBG_ENABLED()) {
++        return;
++    }
 +
-+    ds_put_cstr(&mb_str, "Local MAC bindings:\n");
-+    mac_bindings_to_string(mac_bindings, &mb_str);
-+    unixctl_command_reply(conn, ds_cstr(&mb_str));
-+    ds_destroy(&mb_str);
++    struct ds s = DS_EMPTY_INITIALIZER;
++
++    ds_put_cstr(&s, action);
++    ds_put_cstr(&s, " MAC binding (");
++    mac_binding_data_to_string(data, &s);
++    if (print_times) {
++        ds_put_format(&s, "), last update: %"PRIu64"ms ago,"
++                          " idle age: %"PRIi64"ms, threshold: %"PRIu64"ms",
++                      since_updated_ms, idle_age_ms, threshold->value);
++    } else {
++        ds_put_char(&s, ')');
++    }
++    VLOG_DBG("%s.", ds_cstr_ro(&s));
++    ds_destroy(&s);
 +}
 +
- static void
- debug_ignore_startup_delay(struct unixctl_conn *conn, int argc OVS_UNUSED,
-                            const char *argv[] OVS_UNUSED, void *arg OVS_UNUSED)
-diff --git a/controller/physical.c b/controller/physical.c
-index 2aaa16cbd..c6db4f376 100644
---- a/controller/physical.c
-+++ b/controller/physical.c
-@@ -699,7 +699,7 @@ put_replace_chassis_mac_flows(const struct shash *ct_zones,
-         put_resubmit(OFTABLE_LOG_INGRESS_PIPELINE, ofpacts_p);
-         ofctrl_add_flow(flow_table, OFTABLE_PHY_TO_LOG, 180,
-                         rport_binding->header_.uuid.parts[0],
--                        &match, ofpacts_p, &localnet_port->header_.uuid);
-+                        &match, ofpacts_p, hc_uuid);
- 
-         /* Provide second search criteria, i.e localnet port's
-          * vlan ID for conjunction flow */
-@@ -719,7 +719,7 @@ put_replace_chassis_mac_flows(const struct shash *ct_zones,
-         conj->clause = 1;
-         ofctrl_add_flow(flow_table, OFTABLE_PHY_TO_LOG, 180,
-                         rport_binding->header_.uuid.parts[0],
--                        &match, ofpacts_p, &localnet_port->header_.uuid);
-+                        &match, ofpacts_p, hc_uuid);
-     }
- }
- 
-@@ -2393,9 +2393,8 @@ physical_handle_flows_for_lport(const struct sbrec_port_binding *pb,
-     struct local_datapath *ldp =
-         get_local_datapath(p_ctx->local_datapaths,
-                            pb->datapath->tunnel_key);
--    if (!strcmp(pb->type, "external") ||
--        !strcmp(pb->type, "patch") || !strcmp(pb->type, "l3gateway")) {
--        /* Those lports have a dependency on the localnet port.
-+    if (!strcmp(pb->type, "external")) {
-+        /* External lports have a dependency on the localnet port.
-          * We need to remove the flows of the localnet port as well
-          * and re-consider adding the flows for it.
-          */
-diff --git a/controller/pinctrl.c b/controller/pinctrl.c
-index b891435c1..07cd140e0 100644
---- a/controller/pinctrl.c
-+++ b/controller/pinctrl.c
-@@ -191,6 +191,7 @@ static void init_buffered_packets_ctx(void);
- static void destroy_buffered_packets_ctx(void);
- static void
- run_buffered_binding(const struct sbrec_mac_binding_table *mac_binding_table,
-+                     const struct hmap *local_datapaths,
-                      struct ovsdb_idl_index *sbrec_port_binding_by_key,
-                      struct ovsdb_idl_index *sbrec_datapath_binding_by_key,
-                      struct ovsdb_idl_index *sbrec_port_binding_by_name,
-@@ -1539,19 +1540,20 @@ pinctrl_handle_buffered_packets(const struct ofputil_packet_in *pin,
- OVS_REQUIRES(pinctrl_mutex)
- {
-     const struct match *md = &pin->flow_metadata;
--    struct mac_binding_data mb_data = (struct mac_binding_data) {
--            .dp_key =  ntohll(md->flow.metadata),
--            .port_key =  md->flow.regs[MFF_LOG_OUTPORT - MFF_REG0],
--            .mac = eth_addr_zero,
--    };
-+    struct mac_binding_data mb_data;
-+    struct in6_addr ip;
- 
-     if (is_arp) {
--        mb_data.ip = in6_addr_mapped_ipv4(htonl(md->flow.regs[0]));
-+        ip = in6_addr_mapped_ipv4(htonl(md->flow.regs[0]));
-     } else {
-         ovs_be128 ip6 = hton128(flow_get_xxreg(&md->flow, 0));
--        memcpy(&mb_data.ip, &ip6, sizeof mb_data.ip);
-+        memcpy(&ip, &ip6, sizeof ip);
-     }
- 
-+    mac_binding_data_init(&mb_data, ntohll(md->flow.metadata),
-+                          md->flow.regs[MFF_LOG_OUTPORT - MFF_REG0],
-+                          ip, eth_addr_zero);
-+
-     struct buffered_packets *bp = buffered_packets_add(&buffered_packets_ctx,
-                                                        mb_data);
-     if (!bp) {
-@@ -4175,7 +4177,8 @@ pinctrl_run(struct ovsdb_idl_txn *ovnsb_idl_txn,
-                   sbrec_port_binding_by_key,
-                   sbrec_igmp_groups,
-                   sbrec_ip_multicast_opts);
--    run_buffered_binding(mac_binding_table, sbrec_port_binding_by_key,
-+    run_buffered_binding(mac_binding_table, local_datapaths,
-+                         sbrec_port_binding_by_key,
-                          sbrec_datapath_binding_by_key,
-                          sbrec_port_binding_by_name,
-                          sbrec_mac_binding_by_lport_ip);
-@@ -4942,6 +4945,7 @@ run_put_mac_bindings(struct ovsdb_idl_txn *ovnsb_idl_txn,
- 
- static void
- run_buffered_binding(const struct sbrec_mac_binding_table *mac_binding_table,
-+                     const struct hmap *local_datapaths,
-                      struct ovsdb_idl_index *sbrec_port_binding_by_key,
-                      struct ovsdb_idl_index *sbrec_datapath_binding_by_key,
-                      struct ovsdb_idl_index *sbrec_port_binding_by_name,
-@@ -4956,12 +4960,25 @@ run_buffered_binding(const struct sbrec_mac_binding_table *mac_binding_table,
- 
-     const struct sbrec_mac_binding *smb;
-     SBREC_MAC_BINDING_TABLE_FOR_EACH_TRACKED (smb, mac_binding_table) {
-+        if (sbrec_mac_binding_is_deleted(smb)) {
-+            continue;
-+        }
-+
-+        if (!get_local_datapath(local_datapaths, smb->datapath->tunnel_key)) {
-+            continue;
-+        }
-+
-         const struct sbrec_port_binding *pb = lport_lookup_by_name(
-             sbrec_port_binding_by_name, smb->logical_port);
- 
-+        if (!pb || !pb->datapath) {
-+            continue;
-+        }
-+
-         struct mac_binding_data mb_data;
--        if (!mac_binding_data_from_sbrec(&mb_data, smb,
--                                         sbrec_port_binding_by_name)) {
-+
-+        if (!mac_binding_data_parse(&mb_data, smb->datapath->tunnel_key,
-+                                    pb->tunnel_key, smb->ip, smb->mac)) {
+ void
+ mac_binding_stats_run(struct ovs_list *stats_list, uint64_t *req_delay,
+                       void *data)
+@@ -405,26 +424,43 @@ mac_binding_stats_run(struct ovs_list *stats_list, uint64_t *req_delay,
+         struct mac_binding *mb = mac_binding_find(&cache_data->mac_bindings,
+                                                   &stats->data.mb);
+         if (!mb) {
++            mac_binding_update_log("Not found in the cache:", &stats->data.mb,
++                                   false, NULL, 0, 0);
+             free(stats);
              continue;
          }
  
-@@ -8981,7 +8998,7 @@ static void
- pinctrl_handle_put_fdb(const struct flow *md, const struct flow *headers)
-                        OVS_REQUIRES(pinctrl_mutex)
++        uint64_t since_updated_ms = timewall_now - mb->sbrec->timestamp;
+         struct mac_cache_threshold *threshold =
+                 mac_cache_threshold_find(cache_data, mb->data.dp_key);
+ 
+         /* If "idle_age" is under threshold it means that the mac binding is
+-         * used on this chassis. Also make sure that we don't update the
+-         * timestamp more than once during the dump period. */
+-        if (stats->idle_age_ms < threshold->value &&
+-                (timewall_now - mb->data.sbrec->timestamp) >=
+-            threshold->dump_period) {
+-            sbrec_mac_binding_set_timestamp(mb->data.sbrec, timewall_now);
++         * used on this chassis. */
++        if (stats->idle_age_ms < threshold->value) {
++            if (since_updated_ms >= threshold->cooldown_period) {
++                mac_binding_update_log("Updating active", &mb->data, true,
++                                       threshold, stats->idle_age_ms,
++                                       since_updated_ms);
++                sbrec_mac_binding_set_timestamp(mb->sbrec, timewall_now);
++            } else {
++                /* Postponing the update to avoid sending database transactions
++                 * too frequently. */
++                mac_binding_update_log("Not updating active", &mb->data, true,
++                                       threshold, stats->idle_age_ms,
++                                       since_updated_ms);
++            }
++        } else {
++            mac_binding_update_log("Not updating non-active", &mb->data, true,
++                                   threshold, stats->idle_age_ms,
++                                   since_updated_ms);
+         }
+-
+         free(stats);
+     }
+ 
+     mac_cache_update_req_delay(&cache_data->thresholds, req_delay);
++    if (*req_delay) {
++        VLOG_DBG("MAC binding statistics dalay: %"PRIu64, *req_delay);
++    }
+ }
+ 
+ /* FDB stat processing. */
+@@ -444,6 +480,34 @@ fdb_stats_process_flow_stats(struct ovs_list *stats_list,
+     ovs_list_push_back(stats_list, &stats->list_node);
+ }
+ 
++static void
++fdb_update_log(const char *action,
++               const struct fdb_data *data,
++               bool print_times,
++               const struct mac_cache_threshold *threshold,
++               int64_t idle_age_ms, uint64_t since_updated_ms)
++{
++    if (!VLOG_IS_DBG_ENABLED()) {
++        return;
++    }
++
++    struct ds s = DS_EMPTY_INITIALIZER;
++
++    ds_put_cstr(&s, action);
++    ds_put_format(&s, " FDB entry (datapath-key: %"PRIu32", "
++                      "port-key: %"PRIu32", mac: " ETH_ADDR_FMT,
++                  data->dp_key, data->port_key, ETH_ADDR_ARGS(data->mac));
++    if (print_times) {
++        ds_put_format(&s, "), last update: %"PRIu64"ms ago,"
++                          " idle age: %"PRIi64"ms, threshold: %"PRIu64"ms",
++                      since_updated_ms, idle_age_ms, threshold->value);
++    } else {
++        ds_put_char(&s, ')');
++    }
++    VLOG_DBG("%s.", ds_cstr_ro(&s));
++    ds_destroy(&s);
++}
++
+ void
+ fdb_stats_run(struct ovs_list *stats_list, uint64_t *req_delay,
+               void *data)
+@@ -456,26 +520,43 @@ fdb_stats_run(struct ovs_list *stats_list, uint64_t *req_delay,
+         struct fdb *fdb = fdb_find(&cache_data->fdbs, &stats->data.fdb);
+ 
+         if (!fdb) {
++            fdb_update_log("Not found in the cache:", &stats->data.fdb,
++                           false, NULL, 0, 0);
+             free(stats);
+             continue;
+         }
+ 
++        uint64_t since_updated_ms = timewall_now - fdb->sbrec_fdb->timestamp;
+         struct mac_cache_threshold *threshold =
+                 mac_cache_threshold_find(cache_data, fdb->data.dp_key);
+ 
+-        /* If "idle_age" is under threshold it means that the mac binding is
+-         * used on this chassis. Also make sure that we don't update the
+-         * timestamp more than once during the dump period. */
+-        if (stats->idle_age_ms < threshold->value &&
+-                (timewall_now - fdb->sbrec_fdb->timestamp) >=
+-            threshold->dump_period) {
+-            sbrec_fdb_set_timestamp(fdb->sbrec_fdb, timewall_now);
++        /* If "idle_age" is under threshold it means that the fdb entry is
++         * used on this chassis. */
++        if (stats->idle_age_ms < threshold->value) {
++            if (since_updated_ms >= threshold->cooldown_period) {
++                fdb_update_log("Updating active", &fdb->data, true,
++                               threshold, stats->idle_age_ms,
++                               since_updated_ms);
++                sbrec_fdb_set_timestamp(fdb->sbrec_fdb, timewall_now);
++            } else {
++                /* Postponing the update to avoid sending database transactions
++                 * too frequently. */
++                fdb_update_log("Not updating active", &fdb->data, true,
++                               threshold, stats->idle_age_ms,
++                               since_updated_ms);
++            }
++        } else {
++            fdb_update_log("Not updating non-active", &fdb->data, true,
++                           threshold, stats->idle_age_ms, since_updated_ms);
+         }
+ 
+         free(stats);
+     }
+ 
+     mac_cache_update_req_delay(&cache_data->thresholds, req_delay);
++    if (*req_delay) {
++        VLOG_DBG("FDB entry statistics dalay: %"PRIu64, *req_delay);
++    }
+ }
+ 
+ /* Packet buffering. */
+@@ -642,9 +723,7 @@ mac_cache_stats_destroy(struct ovs_list *stats_list)
+ static uint32_t
+ mac_binding_data_hash(const struct mac_binding_data *mb_data)
  {
--    if (hmap_count(&put_mac_bindings) >= MAX_FDB_ENTRIES) {
-+    if (hmap_count(&put_fdbs) >= MAX_FDB_ENTRIES) {
-         COVERAGE_INC(pinctrl_drop_put_mac_binding);
+-    uint32_t hash = mb_data->sbrec
+-                    ? uuid_hash(&mb_data->sbrec->header_.uuid)
+-                    : 0;
++    uint32_t hash = hash_uint64(mb_data->cookie);
+ 
+     hash = hash_add(hash, mb_data->port_key);
+     hash = hash_add(hash, mb_data->dp_key);
+@@ -657,7 +736,7 @@ static inline bool
+ mac_binding_data_equals(const struct mac_binding_data *a,
+                         const struct mac_binding_data *b)
+ {
+-    return a->sbrec == b->sbrec &&
++    return a->cookie == b->cookie &&
+            a->port_key == b->port_key &&
+            a->dp_key == b->dp_key &&
+            ipv6_addr_equals(&a->ip, &b->ip);
+diff --git a/controller/mac-cache.h b/controller/mac-cache.h
+index b5fb563ae..70fa21525 100644
+--- a/controller/mac-cache.h
++++ b/controller/mac-cache.h
+@@ -48,11 +48,13 @@ struct mac_cache_threshold {
+     uint64_t value;
+     /* Statistics dump period. */
+     uint64_t dump_period;
++    /* How long to wait between two database updates. */
++    uint64_t cooldown_period;
+ };
+ 
+ struct mac_binding_data {
+     /* Keys. */
+-    const struct sbrec_mac_binding *sbrec; /* Only the UUID is used as key.*/
++    uint64_t cookie;
+     uint32_t port_key;
+     uint32_t dp_key;
+     struct in6_addr ip;
+@@ -64,6 +66,8 @@ struct mac_binding {
+     struct hmap_node hmap_node;
+     /* Common data to identify MAC binding. */
+     struct mac_binding_data data;
++    /* Reference to the SB MAC binding record (Might be NULL). */
++    const struct sbrec_mac_binding *sbrec;
+     /* User specified timestamp (in ms) */
+     long long timestamp;
+ };
+@@ -134,7 +138,7 @@ mac_binding_data_init(struct mac_binding_data *data,
+                       struct in6_addr ip, struct eth_addr mac)
+ {
+     *data = (struct mac_binding_data) {
+-        .sbrec = NULL,
++        .cookie = 0,
+         .dp_key = (dp_key),
+         .port_key = (port_key),
+         .ip = (ip),
+@@ -143,7 +147,7 @@ mac_binding_data_init(struct mac_binding_data *data,
+ }
+ 
+ void mac_binding_add(struct hmap *map, struct mac_binding_data mb_data,
+-                     long long timestamp);
++                     const struct sbrec_mac_binding *, long long timestamp);
+ 
+ void mac_binding_remove(struct hmap *map, struct mac_binding *mb);
+ 
+@@ -159,8 +163,6 @@ bool mac_binding_data_from_sbrec(struct mac_binding_data *data,
+ void mac_bindings_clear(struct hmap *map);
+ void mac_bindings_to_string(const struct hmap *map, struct ds *out_data);
+ 
+-bool sb_mac_binding_updated(const struct sbrec_mac_binding *mb);
+-
+ const struct sbrec_mac_binding *
+ mac_binding_lookup(struct ovsdb_idl_index *sbrec_mac_binding_by_lport_ip,
+                    const char *logical_port, const char *ip);
+@@ -175,8 +177,6 @@ bool fdb_data_from_sbrec(struct fdb_data *data, const struct sbrec_fdb *fdb);
+ 
+ struct fdb *fdb_find(const struct hmap *map, const struct fdb_data *fdb_data);
+ 
+-bool sb_fdb_updated(const struct sbrec_fdb *fdb);
+-
+ void fdbs_clear(struct hmap *map);
+ 
+ /* MAC binding stat processing. */
+diff --git a/controller/ovn-controller.c b/controller/ovn-controller.c
+index 2602e977c..1e6f1e6bc 100644
+--- a/controller/ovn-controller.c
++++ b/controller/ovn-controller.c
+@@ -493,6 +493,76 @@ create_br_datapath(struct ovsdb_idl_txn *ovs_idl_txn,
+     return dp;
+ }
+ 
++#define N_FLOW_TABLES 255
++
++static void
++update_flow_table_prefixes(struct ovsdb_idl_txn *ovs_idl_txn,
++                           const struct ovsrec_bridge *br_int)
++{
++    size_t max_prefixes = ovs_features_max_flow_table_prefixes_get();
++    struct ds ds = DS_EMPTY_INITIALIZER;
++    const char *prefixes[] = {
++        "ip_src", "ip_dst", "ipv6_src", "ipv6_dst",
++    };
++    struct ovsrec_flow_table *ft;
++    size_t i;
++
++    /* We must not attempt setting more prefixes than our IDL supports.
++     * Note: This should be a build time assertion, but IDL structures
++     * are not defined as constants. */
++    ovs_assert(
++        ARRAY_SIZE(prefixes) <=
++        ovsrec_flow_table_columns[OVSREC_FLOW_TABLE_COL_PREFIXES].type.n_max);
++
++    if (!max_prefixes) {
++        /* Not discovered yet. */
++        return;
++    }
++
++    max_prefixes = MIN(max_prefixes, ARRAY_SIZE(prefixes));
++    if (br_int->n_flow_tables == N_FLOW_TABLES &&
++        br_int->value_flow_tables[0]->n_prefixes == max_prefixes) {
++        /* Already up to date.  Ideally, we would check every table,
++         * but it seems excessive. */
++        return;
++    }
++
++    for (i = 1; i < br_int->n_flow_tables; i++) {
++        if (br_int->value_flow_tables[i] != br_int->value_flow_tables[0]) {
++            break;
++        }
++    }
++    if (i == N_FLOW_TABLES) {
++        /* Correct number of flow tables and all pointing to the same row. */
++        ft = br_int->value_flow_tables[0];
++    } else {
++        /* Unexpected configuration.  Let's create a new flow table row.
++         * Old ones will be garbage collected by the database. */
++        struct ovsrec_flow_table *values[N_FLOW_TABLES];
++        int64_t keys[N_FLOW_TABLES];
++
++        ft = ovsrec_flow_table_insert(ovs_idl_txn);
++        for (i = 0; i < ARRAY_SIZE(values); i++) {
++            keys[i] = i;
++            values[i] = ft;
++        }
++        ovsrec_bridge_set_flow_tables(br_int, keys, values,
++                                      ARRAY_SIZE(values));
++    }
++
++    ds_put_cstr(&ds, "Setting flow table prefixes:");
++    for (i = 0 ; i < max_prefixes; i++) {
++        ds_put_char(&ds, ' ');
++        ds_put_cstr(&ds, prefixes[i]);
++        ds_put_char(&ds, ',');
++    }
++    ds_chomp(&ds, ',');
++    VLOG_INFO("%s.", ds_cstr_ro(&ds));
++    ds_destroy(&ds);
++
++    ovsrec_flow_table_set_prefixes(ft, prefixes, max_prefixes);
++}
++
+ static const struct ovsrec_bridge *
+ get_br_int(const struct ovsrec_bridge_table *bridge_table,
+            const struct ovsrec_open_vswitch_table *ovs_table)
+@@ -569,6 +639,8 @@ process_br_int(struct ovsdb_idl_txn *ovs_idl_txn,
+                                                     datapath_type);
+                 }
+             }
++
++            update_flow_table_prefixes(ovs_idl_txn, br_int);
+         }
+     }
+     *br_int_ = br_int;
+@@ -789,8 +861,11 @@ ctrl_register_ovs_idl(struct ovsdb_idl *ovs_idl)
+     ovsdb_idl_add_column(ovs_idl, &ovsrec_bridge_col_ports);
+     ovsdb_idl_add_column(ovs_idl, &ovsrec_bridge_col_name);
+     ovsdb_idl_add_column(ovs_idl, &ovsrec_bridge_col_fail_mode);
++    ovsdb_idl_add_column(ovs_idl, &ovsrec_bridge_col_flow_tables);
+     ovsdb_idl_add_column(ovs_idl, &ovsrec_bridge_col_other_config);
+     ovsdb_idl_add_column(ovs_idl, &ovsrec_bridge_col_external_ids);
++    ovsdb_idl_add_table(ovs_idl, &ovsrec_table_flow_table);
++    ovsdb_idl_add_column(ovs_idl, &ovsrec_flow_table_col_prefixes);
+     ovsdb_idl_add_table(ovs_idl, &ovsrec_table_ssl);
+     ovsdb_idl_add_column(ovs_idl, &ovsrec_ssl_col_bootstrap_ca_cert);
+     ovsdb_idl_add_column(ovs_idl, &ovsrec_ssl_col_ca_cert);
+@@ -2930,7 +3005,7 @@ mac_binding_add_sb(struct mac_cache_data *data,
          return;
      }
+ 
+-    mac_binding_add(&data->mac_bindings, mb_data, 0);
++    mac_binding_add(&data->mac_bindings, mb_data, smb, 0);
+ }
+ 
+ static void
+@@ -3088,10 +3163,6 @@ mac_cache_sb_mac_binding_handler(struct engine_node *node, void *data)
+ 
+     const struct sbrec_mac_binding *sbrec_mb;
+     SBREC_MAC_BINDING_TABLE_FOR_EACH_TRACKED (sbrec_mb, mb_table) {
+-        if (!sb_mac_binding_updated(sbrec_mb)) {
+-            continue;
+-        }
+-
+         if (!sbrec_mac_binding_is_new(sbrec_mb)) {
+             mac_binding_remove_sb(cache_data, sbrec_mb);
+         }
+@@ -3129,10 +3200,6 @@ mac_cache_sb_fdb_handler(struct engine_node *node, void *data)
+     struct local_datapath *local_dp;
+     const struct sbrec_fdb *sbrec_fdb;
+     SBREC_FDB_TABLE_FOR_EACH_TRACKED (sbrec_fdb, fdb_table) {
+-        if (!sb_fdb_updated(sbrec_fdb)) {
+-            continue;
+-        }
+-
+         if (!sbrec_fdb_is_new(sbrec_fdb)) {
+             fdb_remove_sb(cache_data, sbrec_fdb);
+         }
+@@ -4959,6 +5026,12 @@ main(int argc, char *argv[])
+                          &sbrec_chassis_private_col_nb_cfg);
+     ovsdb_idl_omit_alert(ovnsb_idl_loop.idl,
+                          &sbrec_chassis_private_col_nb_cfg_timestamp);
++    /* Omit the timestamp columns of the MAC_Binding and FDB tables.
++     * ovn-controller doesn't need to react to changes in timestamp
++     * values (it does read them to implement aging).  Therefore we
++     * can disable change tracking and alerting for these columns. */
++    ovsdb_idl_omit_alert(ovnsb_idl_loop.idl, &sbrec_mac_binding_col_timestamp);
++    ovsdb_idl_omit_alert(ovnsb_idl_loop.idl, &sbrec_fdb_col_timestamp);
+ 
+     /* Omit the external_ids column of all the tables except for -
+      *  - DNS. pinctrl.c uses the external_ids column of DNS,
+@@ -5519,7 +5592,8 @@ main(int argc, char *argv[])
+                 && ovs_feature_support_run(br_int_dp ?
+                                            &br_int_dp->capabilities : NULL,
+                                            br_int_remote.target,
+-                                           br_int_remote.probe_interval)) {
++                                           br_int_remote.probe_interval,
++                                           ovs_remote)) {
+                 VLOG_INFO("OVS feature set changed, force recompute.");
+                 engine_set_force_recompute(true);
+ 
+diff --git a/controller/pinctrl.c b/controller/pinctrl.c
+index 873879d3c..ad6e1edd2 100644
+--- a/controller/pinctrl.c
++++ b/controller/pinctrl.c
+@@ -4681,7 +4681,7 @@ pinctrl_handle_put_mac_binding(const struct flow *md,
+                      ? random_range(MAX_MAC_BINDING_DELAY_MSEC) + 1
+                      : 0;
+     long long timestamp = time_msec() + delay;
+-    mac_binding_add(&put_mac_bindings, mb_data, timestamp);
++    mac_binding_add(&put_mac_bindings, mb_data, NULL, timestamp);
+ 
+     /* We can send the buffered packet once the main ovn-controller
+      * thread calls pinctrl_run() and it writes the mac_bindings stored
+@@ -4740,6 +4740,9 @@ mac_binding_add_to_sb(struct ovsdb_idl_txn *ovnsb_idl_txn,
+         /* For backward compatibility check if timestamp column is available
+          * in SB DB. */
+         if (pinctrl.mac_binding_can_timestamp) {
++            VLOG_DBG("Setting MAC binding timestamp for "
++                     "ip:%s mac:%s port:%s to %lld",
++                     b->ip, b->mac, logical_port, time_wall_msec());
+             sbrec_mac_binding_set_timestamp(b, time_wall_msec());
+         }
+     }
+@@ -4884,7 +4887,7 @@ run_buffered_binding(const struct sbrec_mac_binding_table *mac_binding_table,
+             continue;
+         }
+ 
+-        mac_binding_add(&recent_mbs, mb_data, 0);
++        mac_binding_add(&recent_mbs, mb_data, smb, 0);
+ 
+         const char *redirect_port =
+             smap_get(&pb->options, "chassis-redirect-port");
+@@ -4901,7 +4904,7 @@ run_buffered_binding(const struct sbrec_mac_binding_table *mac_binding_table,
+         /* Add the same entry also for chassisredirect port as the buffered
+          * traffic might be buffered on the cr port. */
+         mb_data.port_key = pb->tunnel_key;
+-        mac_binding_add(&recent_mbs, mb_data, 0);
++        mac_binding_add(&recent_mbs, mb_data, smb, 0);
+     }
+ 
+     buffered_packets_ctx_run(&buffered_packets_ctx, &recent_mbs,
 diff --git a/debian/changelog b/debian/changelog
-index 05f49521a..8605ed144 100644
+index eaf182f96..654238483 100644
 --- a/debian/changelog
 +++ b/debian/changelog
 @@ -1,3 +1,9 @@
-+ovn (24.09.2-1) unstable; urgency=low
++ovn (24.09.3-1) unstable; urgency=low
 +   [ OVN team ]
 +   * New upstream version
 +
-+ -- OVN team <dev@openvswitch.org>  Fri, 18 Oct 2024 13:05:39 -0400
++ -- OVN team <dev@openvswitch.org>  Tue, 21 Jan 2025 18:05:30 -0500
 +
- ovn (24.09.1-1) unstable; urgency=low
+ ovn (24.09.2-1) unstable; urgency=low
     [ OVN team ]
     * New upstream version
-diff --git a/tests/ovn.at b/tests/ovn.at
-index 261f7d7be..575a3523f 100644
---- a/tests/ovn.at
-+++ b/tests/ovn.at
-@@ -34922,6 +34922,116 @@ OVN_CLEANUP([hv1], [hv2])
+diff --git a/ic/ovn-ic.c b/ic/ovn-ic.c
+index db17630be..d15ef71e4 100644
+--- a/ic/ovn-ic.c
++++ b/ic/ovn-ic.c
+@@ -1126,6 +1126,8 @@ add_to_routes_ad(struct hmap *routes_ad, const struct in6_addr prefix,
+                  const struct nbrec_logical_router_static_route *nb_route,
+                  const struct nbrec_logical_router *nb_lr)
+ {
++    ovs_assert(nb_route || nb_lrp);
++
+     if (route_table == NULL) {
+         route_table = "";
+     }
+@@ -1146,9 +1148,15 @@ add_to_routes_ad(struct hmap *routes_ad, const struct in6_addr prefix,
+         hmap_insert(routes_ad, &ic_route->node, hash);
+     } else {
+         static struct vlog_rate_limit rl = VLOG_RATE_LIMIT_INIT(5, 1);
+-        VLOG_WARN_RL(&rl, "Duplicate route advertisement was suppressed! NB "
+-                     "route uuid: "UUID_FMT,
+-                     UUID_ARGS(&nb_route->header_.uuid));
++        const char *msg_fmt = "Duplicate %s route advertisement was "
++                              "suppressed! NB %s uuid: "UUID_FMT;
++        if (nb_route) {
++            VLOG_WARN_RL(&rl, msg_fmt, origin, "route",
++                         UUID_ARGS(&nb_route->header_.uuid));
++        } else {
++            VLOG_WARN_RL(&rl, msg_fmt, origin, "lrp",
++                         UUID_ARGS(&nb_lrp->header_.uuid));
++        }
+     }
+ }
+ 
+diff --git a/include/ovn/features.h b/include/ovn/features.h
+index 3566ab60f..95f3704ca 100644
+--- a/include/ovn/features.h
++++ b/include/ovn/features.h
+@@ -56,9 +56,11 @@ enum ovs_feature_value {
+ void ovs_feature_support_destroy(void);
+ bool ovs_feature_is_supported(enum ovs_feature_value feature);
+ bool ovs_feature_support_run(const struct smap *ovs_capabilities,
+-                             const char *conn_target, int probe_interval);
++                             const char *conn_target, int probe_interval,
++                             const char *db_target);
+ bool ovs_feature_set_discovered(void);
+ uint32_t ovs_feature_max_meters_get(void);
+ uint32_t ovs_feature_max_select_groups_get(void);
++size_t ovs_features_max_flow_table_prefixes_get(void);
+ 
+ #endif
+diff --git a/lib/features.c b/lib/features.c
+index 98d56602c..7302599ac 100644
+--- a/lib/features.c
++++ b/lib/features.c
+@@ -20,6 +20,9 @@
+ #include "lib/util.h"
+ #include "lib/dirs.h"
+ #include "socket-util.h"
++#include "lib/ovsdb-cs.h"
++#include "lib/ovsdb-error.h"
++#include "lib/ovsdb-types.h"
+ #include "lib/vswitch-idl.h"
+ #include "odp-netlink.h"
+ #include "openvswitch/vlog.h"
+@@ -418,17 +421,99 @@ ovs_feature_get_openflow_cap(void)
+     return ret;
+ }
+ 
++/* Monitoring how many prefixes flow tables can have.
++ * TODO: Remove this code once the server column type is available via IDL. */
++static struct ovsdb_cs *vswitch_cs;
++static size_t max_flow_table_prefixes;
++
++static struct json *
++vswitch_schema_prefixes_find(const struct json *schema_json,
++                             void *ctx OVS_UNUSED)
++{
++    /* We must return a monitor request object, but we do not actually want
++     * to monitor the data, so returning an empty one. */
++    struct json *monitor_request = json_object_create();
++    struct ovsdb_idl_column *prefixes_col;
++
++    prefixes_col = &ovsrec_flow_table_columns[OVSREC_FLOW_TABLE_COL_PREFIXES];
++
++    if (schema_json->type != JSON_OBJECT) {
++        VLOG_WARN_RL(&rl, "OVS database schema is not a JSON object");
++        return monitor_request;
++    }
++
++    const char *ft_name = ovsrec_table_classes[OVSREC_TABLE_FLOW_TABLE].name;
++    const char *nested_objects[] = {
++        "tables", ft_name, "columns", prefixes_col->name, "type",
++    };
++    const struct json *nested = schema_json;
++
++    for (size_t i = 0; i < ARRAY_SIZE(nested_objects); i++) {
++        nested = shash_find_data(json_object(nested), nested_objects[i]);
++        if (!nested || nested->type != JSON_OBJECT) {
++            VLOG_WARN_RL(&rl, "OVS database schema has no valid '%s'.",
++                         nested_objects[i]);
++            return monitor_request;
++        }
++    }
++
++    struct ovsdb_type server_type;
++    struct ovsdb_error *error;
++
++    error = ovsdb_type_from_json(&server_type, nested);
++    if (error) {
++        char *msg = ovsdb_error_to_string_free(error);
++
++        VLOG_WARN_RL(&rl, "Failed to parse type of %s column in %s table: %s",
++                     prefixes_col->name, ft_name, msg);
++        free(msg);
++        return monitor_request;
++    }
++
++    if (max_flow_table_prefixes != server_type.n_max) {
++        VLOG_INFO_RL(&rl, "OVS DB schema supports %d flow table prefixes, "
++                          "our IDL supports: %d",
++                     server_type.n_max, prefixes_col->type.n_max);
++        max_flow_table_prefixes = server_type.n_max;
++    }
++
++    return monitor_request;
++}
++
++static struct ovsdb_cs_ops feature_cs_ops = {
++    .compose_monitor_requests = vswitch_schema_prefixes_find,
++};
++
++static void
++vswitch_schema_prefixes_run(void)
++{
++    struct ovsdb_cs_event *event;
++    struct ovs_list events;
++
++    ovsdb_cs_run(vswitch_cs, &events);
++    LIST_FOR_EACH_POP (event, list_node, &events) {
++        /* We're not really interested in events.  We only care about the
++         * monitor request callback being invoked on re-connections or
++         * schema changes. */
++        ovsdb_cs_event_destroy(event);
++    }
++    ovsdb_cs_wait(vswitch_cs);
++}
++
+ void
+ ovs_feature_support_destroy(void)
+ {
+     rconn_destroy(swconn);
+     swconn = NULL;
++    ovsdb_cs_destroy(vswitch_cs);
++    vswitch_cs = NULL;
+ }
+ 
+ /* Returns 'true' if the set of tracked OVS features has been updated. */
+ bool
+ ovs_feature_support_run(const struct smap *ovs_capabilities,
+-                        const char *conn_target, int probe_interval)
++                        const char *conn_target, int probe_interval,
++                        const char *db_target)
+ {
+     static struct smap empty_caps = SMAP_INITIALIZER(&empty_caps);
+ 
+@@ -449,6 +534,16 @@ ovs_feature_support_run(const struct smap *ovs_capabilities,
+         updated |= handle_feature_state_update(new_value, feature->value,
+                                                feature->name);
+     }
++
++    if (!vswitch_cs) {
++        vswitch_cs = ovsdb_cs_create(ovsrec_idl_class.database, 3,
++                                     &feature_cs_ops, NULL);
++    }
++    ovsdb_cs_set_remote(vswitch_cs, db_target, true);
++    /* This feature doesn't affect OpenFlow rules, so not touching 'updated'
++     * even if changed. */
++    vswitch_schema_prefixes_run();
++
+     return updated;
+ }
+ 
+@@ -479,3 +574,11 @@ ovs_feature_max_select_groups_get(void)
+ {
+     return ovs_group_features.max_groups[OFPGT11_SELECT];
+ }
++
++/* Returns the number of flow table prefixes that can be configured in
++ * the OVS database. */
++size_t
++ovs_features_max_flow_table_prefixes_get(void)
++{
++    return max_flow_table_prefixes;
++}
+diff --git a/lib/test-ovn-features.c b/lib/test-ovn-features.c
+index cddeae779..40fba6a43 100644
+--- a/lib/test-ovn-features.c
++++ b/lib/test-ovn-features.c
+@@ -26,15 +26,15 @@ test_ovn_features(struct ovs_cmdl_context *ctx OVS_UNUSED)
+     struct smap features = SMAP_INITIALIZER(&features);
+ 
+     smap_add(&features, "ct_zero_snat", "false");
+-    ovs_assert(!ovs_feature_support_run(&features, NULL, 0));
++    ovs_assert(!ovs_feature_support_run(&features, NULL, 0, NULL));
+     ovs_assert(!ovs_feature_is_supported(OVS_CT_ZERO_SNAT_SUPPORT));
+ 
+     smap_replace(&features, "ct_zero_snat", "true");
+-    ovs_assert(ovs_feature_support_run(&features, NULL, 0));
++    ovs_assert(ovs_feature_support_run(&features, NULL, 0, NULL));
+     ovs_assert(ovs_feature_is_supported(OVS_CT_ZERO_SNAT_SUPPORT));
+ 
+     smap_add(&features, "unknown_feature", "true");
+-    ovs_assert(!ovs_feature_support_run(&features, NULL, 0));
++    ovs_assert(!ovs_feature_support_run(&features, NULL, 0, NULL));
+ 
+     smap_destroy(&features);
+ }
+diff --git a/northd/en-lb-data.c b/northd/en-lb-data.c
+index 3f5785c95..0e810eaab 100644
+--- a/northd/en-lb-data.c
++++ b/northd/en-lb-data.c
+@@ -181,6 +181,7 @@ lb_data_load_balancer_handler(struct engine_node *node, void *data)
+             struct sset old_ips_v6 = SSET_INITIALIZER(&old_ips_v6);
+             sset_swap(&lb->ips_v4, &old_ips_v4);
+             sset_swap(&lb->ips_v6, &old_ips_v6);
++            enum lb_neighbor_responder_mode neigh_mode = lb->neigh_mode;
+             bool routable = lb->routable;
+             ovn_northd_lb_reinit(lb, tracked_lb);
+             health_checks |= lb->health_checks;
+@@ -215,6 +216,10 @@ lb_data_load_balancer_handler(struct engine_node *node, void *data)
+                  */
+                 return false;
+             }
++            if (neigh_mode != lb->neigh_mode) {
++                /* If neigh_mode is updated trigger a full recompute. */
++                return false;
++            }
+         }
+     }
+ 
+diff --git a/northd/northd.c b/northd/northd.c
+index 48897e95b..d1a2a5fd3 100644
+--- a/northd/northd.c
++++ b/northd/northd.c
+@@ -10212,78 +10212,79 @@ build_lswitch_ip_mcast_igmp_mld(struct ovn_igmp_group *igmp_group,
+                                 struct ds *actions,
+                                 struct ds *match)
+ {
+-    uint64_t dummy;
++    if (!(igmp_group->datapath && igmp_group->datapath->nbs)) {
++        return;
++    }
+ 
+-    if (igmp_group->datapath) {
++    uint64_t dummy;
+ 
+-        ds_clear(match);
+-        ds_clear(actions);
++    ds_clear(match);
++    ds_clear(actions);
+ 
+-        struct mcast_switch_info *mcast_sw_info =
+-            &igmp_group->datapath->mcast_info.sw;
+-        uint64_t table_size = mcast_sw_info->table_size;
++    struct mcast_switch_info *mcast_sw_info =
++        &igmp_group->datapath->mcast_info.sw;
++    uint64_t table_size = mcast_sw_info->table_size;
+ 
+-        if (IN6_IS_ADDR_V4MAPPED(&igmp_group->address)) {
+-            /* RFC 4541, section 2.1.2, item 2: Skip groups in the 224.0.0.X
+-             * range.
+-             */
+-            ovs_be32 group_address =
+-                in6_addr_get_mapped_ipv4(&igmp_group->address);
+-            if (ip_is_local_multicast(group_address)) {
+-                return;
+-            }
+-            if (atomic_compare_exchange_strong(
+-                        &mcast_sw_info->active_v4_flows, &table_size,
+-                        mcast_sw_info->table_size)) {
+-                static struct vlog_rate_limit rl = VLOG_RATE_LIMIT_INIT(1, 1);
+-
+-                VLOG_INFO_RL(&rl, "Too many active mcast flows: %"PRIu64,
+-                             mcast_sw_info->active_v4_flows);
+-                return;
+-            }
+-            atomic_add(&mcast_sw_info->active_v4_flows, 1, &dummy);
+-            ds_put_format(match, "eth.mcast && ip4 && ip4.dst == %s ",
+-                          igmp_group->mcgroup.name);
+-        } else {
+-            /* RFC 4291, section 2.7.1: Skip groups that correspond to all
+-             * hosts, all link-local routers and all site routers.
+-             */
+-            if (ipv6_is_all_hosts(&igmp_group->address) ||
+-                ipv6_is_all_router(&igmp_group->address) ||
+-                ipv6_is_all_site_router(&igmp_group->address)) {
+-                return;
+-            }
+-            if (atomic_compare_exchange_strong(
+-                        &mcast_sw_info->active_v6_flows, &table_size,
+-                        mcast_sw_info->table_size)) {
+-                return;
+-            }
+-            atomic_add(&mcast_sw_info->active_v6_flows, 1, &dummy);
+-            ds_put_format(match, "eth.mcast && ip6 && ip6.dst == %s ",
+-                          igmp_group->mcgroup.name);
++    if (IN6_IS_ADDR_V4MAPPED(&igmp_group->address)) {
++        /* RFC 4541, section 2.1.2, item 2: Skip groups in the 224.0.0.X
++         * range.
++         */
++        ovs_be32 group_address =
++            in6_addr_get_mapped_ipv4(&igmp_group->address);
++        if (ip_is_local_multicast(group_address)) {
++            return;
+         }
++        if (atomic_compare_exchange_strong(
++                    &mcast_sw_info->active_v4_flows, &table_size,
++                    mcast_sw_info->table_size)) {
++            static struct vlog_rate_limit rl = VLOG_RATE_LIMIT_INIT(1, 1);
+ 
+-        /* Also flood traffic to all multicast routers with relay enabled. */
+-        if (mcast_sw_info->flood_relay) {
+-            ds_put_cstr(actions,
+-                        "clone { "
+-                            "outport = \""MC_MROUTER_FLOOD "\"; "
+-                            "output; "
+-                        "};");
++            VLOG_INFO_RL(&rl, "Too many active mcast flows: %"PRIu64,
++                         mcast_sw_info->active_v4_flows);
++            return;
+         }
+-        if (mcast_sw_info->flood_static) {
+-            ds_put_cstr(actions,
+-                        "clone { "
+-                            "outport =\""MC_STATIC"\"; "
+-                            "output; "
+-                        "};");
++        atomic_add(&mcast_sw_info->active_v4_flows, 1, &dummy);
++        ds_put_format(match, "eth.mcast && ip4 && ip4.dst == %s ",
++                      igmp_group->mcgroup.name);
++    } else {
++        /* RFC 4291, section 2.7.1: Skip groups that correspond to all
++         * hosts, all link-local routers and all site routers.
++         */
++        if (ipv6_is_all_hosts(&igmp_group->address) ||
++            ipv6_is_all_router(&igmp_group->address) ||
++            ipv6_is_all_site_router(&igmp_group->address)) {
++            return;
++        }
++        if (atomic_compare_exchange_strong(
++                    &mcast_sw_info->active_v6_flows, &table_size,
++                    mcast_sw_info->table_size)) {
++            return;
+         }
+-        ds_put_format(actions, "outport = \"%s\"; output; ",
++        atomic_add(&mcast_sw_info->active_v6_flows, 1, &dummy);
++        ds_put_format(match, "eth.mcast && ip6 && ip6.dst == %s ",
+                       igmp_group->mcgroup.name);
++    }
+ 
+-        ovn_lflow_add(lflows, igmp_group->datapath, S_SWITCH_IN_L2_LKUP,
+-                      90, ds_cstr(match), ds_cstr(actions), NULL);
++    /* Also flood traffic to all multicast routers with relay enabled. */
++    if (mcast_sw_info->flood_relay) {
++        ds_put_cstr(actions,
++                    "clone { "
++                        "outport = \""MC_MROUTER_FLOOD "\"; "
++                        "output; "
++                    "};");
+     }
++    if (mcast_sw_info->flood_static) {
++        ds_put_cstr(actions,
++                    "clone { "
++                        "outport =\""MC_STATIC"\"; "
++                        "output; "
++                    "};");
++    }
++    ds_put_format(actions, "outport = \"%s\"; output; ",
++                  igmp_group->mcgroup.name);
++
++    ovn_lflow_add(lflows, igmp_group->datapath, S_SWITCH_IN_L2_LKUP,
++                  90, ds_cstr(match), ds_cstr(actions), NULL);
+ }
+ 
+ /* Ingress table 25: Destination lookup, unicast handling (priority 50), */
+diff --git a/tests/ovn-controller.at b/tests/ovn-controller.at
+index e67ddfae5..7b392e28e 100644
+--- a/tests/ovn-controller.at
++++ b/tests/ovn-controller.at
+@@ -3190,6 +3190,56 @@ OVS_WAIT_UNTIL([grep -q 'tcp:127.0.0.1:1235: connected' hv1/ovn-controller.log])
+ OVN_CLEANUP([hv1])
+ AT_CLEANUP
+ 
++AT_SETUP([ovn-controller - br-int flow table prefixes])
++AT_KEYWORDS([ovn-controller prefixes])
++ovn_start
++
++net_add n1
++sim_add hv1
++ovs-vsctl add-br br-phys
++
++dnl Stop the database server before starting ovn-controller and convert the
++dnl schema to support only 3 prefixes.
++OVS_APP_EXIT_AND_WAIT([ovsdb-server])
++AT_CHECK([sed 's/"max": 4}/"max": 3}/' $ovs_srcdir/vswitchd/vswitch.ovsschema > new_schema])
++AT_CHECK([ovsdb-tool convert hv1/conf.db new_schema])
++start_daemon ovsdb-server --remote=punix:db.sock
++
++dnl Start ovn-controller.
++ovn_attach n1 br-phys 192.168.0.20
++
++dnl Wait for exactly 3 prefixes to be configured.
++OVS_WAIT_UNTIL(
++    [grep -q 'Setting flow table prefixes: ip_src, ip_dst, ipv6_src.' \
++             hv1/ovn-controller.log])
++OVS_WAIT_FOR_OUTPUT([ovs-vsctl --columns=prefixes --bare list Flow_Table], [0], [dnl
++ip_dst ip_src ipv6_src
++])
++
++dnl Remember the row UUID.
++uuid=$(ovs-vsctl --columns=_uuid --bare list Flow_Table)
++
++dnl Stop the database server again and convert the schema back to support
++dnl up to 4 prefixes.
++OVS_APP_EXIT_AND_WAIT([ovsdb-server])
++AT_CHECK([cat $ovs_srcdir/vswitchd/vswitch.ovsschema > new_schema])
++AT_CHECK([ovsdb-tool convert hv1/conf.db new_schema])
++start_daemon ovsdb-server --remote=punix:db.sock
++
++dnl Wait for exactly 4 prefixes to be configured.
++OVS_WAIT_FOR_OUTPUT(
++    [grep -q 'Setting flow table prefixes: ip_src, ip_dst, ipv6_src, ipv6_dst.' \
++             hv1/ovn-controller.log])
++OVS_WAIT_FOR_OUTPUT([ovs-vsctl --columns=prefixes --bare list Flow_Table], [0], [dnl
++ip_dst ip_src ipv6_dst ipv6_src
++])
++
++dnl Check that the record was updated and not replaced.
++AT_CHECK([test "$(ovs-vsctl --columns=_uuid --bare list Flow_Table)" = "${uuid}"])
++
++OVN_CLEANUP([hv1])
++AT_CLEANUP
++
+ OVN_FOR_EACH_NORTHD([
+ AT_SETUP([ovn-controller - CT zone min/max boundaries])
+ ovn_start
+diff --git a/tests/ovn-ic.at b/tests/ovn-ic.at
+index 6c4ea73d6..02b75bbc1 100644
+--- a/tests/ovn-ic.at
++++ b/tests/ovn-ic.at
+@@ -282,6 +282,67 @@ OVN_CLEANUP_IC
  AT_CLEANUP
  ])
  
 +OVN_FOR_EACH_NORTHD([
-+AT_SETUP([MAC binding aging - port deletion])
++AT_SETUP([ovn-ic -- local duplicate connected route])
++
++ovn_init_ic_db
++net_add n1
++
++# 1 GW per AZ
++for i in 1 2; do
++    az=az$i
++    ovn_start $az
++    sim_add gw-$az
++    as gw-$az
++    check ovs-vsctl add-br br-phys
++    ovn_az_attach $az n1 br-phys 192.168.1.$i
++    check ovs-vsctl set open . external-ids:ovn-is-interconn=true
++    check ovn-nbctl set nb-global . \
++        options:ic-route-adv=true \
++        options:ic-route-adv-default=true \
++        options:ic-route-learn=true \
++        options:ic-route-learn-default=true
++done
++
++ovn_as az1
++
++# create transit switch and connect to LR
++check ovn-ic-nbctl --wait=sb ts-add ts1
++for i in 1 2; do
++    ovn_as az$i
++
++    check \
++       grep -vq "connected route advertisement was suppressed! NB lrp" \
++       az$i/ic/ovn-ic.log
++
++    check ovn-nbctl lr-add lr1
++    check ovn-nbctl lrp-add lr1 lrp$i 00:00:00:00:0$i:01 10.0.$i.1/24
++    check ovn-nbctl lrp-add lr1 lrp-dup1 00:00:00:00:0$i:42 10.0.42.1/24
++    check ovn-nbctl lrp-add lr1 lrp-dup2 00:00:00:00:0$i:51 10.0.42.1/24
++    check ovn-nbctl lrp-set-gateway-chassis lrp$i gw-az$i
++
++    check ovn-nbctl --wait=sb lsp-add ts1 lsp$i -- \
++        lsp-set-addresses lsp$i router -- \
++        lsp-set-type lsp$i router -- \
++        lsp-set-options lsp$i router-port=lrp$i
++    check ovn-ic-nbctl --wait=sb sync
++
++    check \
++       grep -q "connected route advertisement was suppressed! NB lrp" \
++       az$i/ic/ovn-ic.log
++done
++
++for i in 1 2; do
++    az=az$i
++    ovn_as $az
++    OVN_CLEANUP_SBOX(gw-$az)
++    OVN_CLEANUP_AZ([$az])
++done
++
++OVN_CLEANUP_IC
++AT_CLEANUP
++])
++
+ OVN_FOR_EACH_NORTHD([
+ AT_SETUP([ovn-ic -- gateway sync])
+ 
+diff --git a/tests/ovn-macros.at b/tests/ovn-macros.at
+index 402c53e3f..a4e56487d 100644
+--- a/tests/ovn-macros.at
++++ b/tests/ovn-macros.at
+@@ -1017,8 +1017,7 @@ send_garp() {
+                       ARP(op=$op, hwsrc='${eth_src}', hwdst='${eth_src}', \
+                       psrc='${spa}', pdst='${tpa}')")
+     echo "Sending GARP($op) $eth_src $eth_dst $spa $tpa packet=$packet on $hv"
+-    as $hv
+-    ovs-appctl netdev-dummy/receive $inport $packet
++    check as $hv ovs-appctl netdev-dummy/receive $inport $packet
+ }
+ 
+ # Wrapper on top of ovn-trace, stripping some things and storing the trace
+diff --git a/tests/ovn-northd.at b/tests/ovn-northd.at
+index 419c7323f..366f956f4 100644
+--- a/tests/ovn-northd.at
++++ b/tests/ovn-northd.at
+@@ -11132,8 +11132,35 @@ check_engine_stats lr_stateful norecompute compute
+ check_engine_stats lflow norecompute compute
+ check_engine_stats sync_to_sb_lb norecompute compute
+ CHECK_NO_CHANGE_AFTER_RECOMPUTE
++
++check as northd ovn-appctl -t ovn-northd inc-engine/clear-stats
++check ovn-nbctl --wait=sb set load_balancer lb1 options:neighbor_responder=all
++check_engine_stats lb_data recompute nocompute
++check_engine_stats northd recompute nocompute
++check_engine_stats lr_stateful recompute nocompute
++check_engine_stats lflow recompute nocompute
++check_engine_stats sync_to_sb_lb recompute nocompute
++CHECK_NO_CHANGE_AFTER_RECOMPUTE
++
++check as northd ovn-appctl -t ovn-northd inc-engine/clear-stats
++check ovn-nbctl --wait=sb set load_balancer lb1 options:neighbor_responder=reachable
++check_engine_stats lb_data recompute nocompute
++check_engine_stats northd recompute nocompute
++check_engine_stats lr_stateful recompute nocompute
++check_engine_stats lflow recompute nocompute
++check_engine_stats sync_to_sb_lb recompute nocompute
++CHECK_NO_CHANGE_AFTER_RECOMPUTE
++
+ check as northd ovn-appctl -t ovn-northd inc-engine/clear-stats
++check ovn-nbctl --wait=sb set load_balancer lb1 options:neighbor_responder=none
++check_engine_stats lb_data recompute nocompute
++check_engine_stats northd recompute nocompute
++check_engine_stats lr_stateful recompute nocompute
++check_engine_stats lflow recompute nocompute
++check_engine_stats sync_to_sb_lb recompute nocompute
++CHECK_NO_CHANGE_AFTER_RECOMPUTE
+ 
++check as northd ovn-appctl -t ovn-northd inc-engine/clear-stats
+ check ovn-nbctl --wait=sb -- lb-add lb2 20.0.0.10:80 20.0.0.20:80 -- lb-add lb3 30.0.0.10:80 30.0.0.20:80
+ check_engine_stats lb_data norecompute compute
+ check_engine_stats northd norecompute compute
+diff --git a/tests/ovn.at b/tests/ovn.at
+index e7d04e8d6..0ac74dba1 100644
+--- a/tests/ovn.at
++++ b/tests/ovn.at
+@@ -13539,7 +13539,7 @@ AT_CHECK([
+ 
+ spa=$(ip_to_hex 10 0 0 1)
+ tpa=$(ip_to_hex 10 0 0 100)
+-send_garp hv1 1 1 "00:00:00:00:00:01" "ff:ff:ff:ff:ff:ff" $spa $tpa
++send_garp hv1 vif1 1 "00:00:00:00:00:01" "ff:ff:ff:ff:ff:ff" $spa $tpa
+ 
+ dnl traffic from localport should not be sent to localnet
+ AT_CHECK([tcpdump -vnne -r hv1/br-phys_n1-tx.pcap arp[[24:4]]=0x0a000064 | wc -l],[0],[dnl
+@@ -34829,6 +34829,7 @@ ovs-vsctl -- add-port br-phys ext1 -- \
+     options:rxq_pcap=hv1/ext1-rx.pcap \
+     ofport-request=2
+ ovs-vsctl set open . external_ids:ovn-bridge-mappings=physnet1:br-phys
++ovn-appctl -t ovn-controller vlog/set mac_cache:file:dbg pinctrl:file:dbg
+ 
+ sim_add hv2
+ as hv2
+@@ -34846,6 +34847,7 @@ ovs-vsctl -- add-port br-phys ext2 -- \
+     options:rxq_pcap=hv2/ext2-rx.pcap \
+     ofport-request=2
+ ovs-vsctl set open . external_ids:ovn-bridge-mappings=physnet1:br-phys
++ovn-appctl -t ovn-controller vlog/set mac_cache:file:dbg pinctrl:file:dbg
+ 
+ OVN_POPULATE_ARP
+ wait_for_ports_up
+@@ -34891,6 +34893,7 @@ $sorted_table
+ ])
+ 
+ timestamp=$(fetch_column mac_binding timestamp ip="192.168.10.20")
++binding_uuid=$(fetch_column mac_binding _uuid ip="192.168.10.20")
+ 
+ send_udp hv1 ext1 10
+ send_udp hv2 ext2 20
+@@ -34913,7 +34916,10 @@ OVS_CTL_TIMEOUT=10
+ OVS_WAIT_UNTIL([
+     test "$timestamp" != "$(fetch_column mac_binding timestamp ip='192.168.10.20')"
+ ])
+-check test "$(fetch_column mac_binding timestamp ip='192.168.10.20')" != ""
++# Should still have 2 entries, i.e. none should expire yet.
++check_row_count mac_binding 2 ip='192.168.10.20'
++# Must be the same updated entries, not re-created.
++check test "$binding_uuid" = "$(fetch_column mac_binding _uuid ip='192.168.10.20')"
+ 
+ # Check if the records are removed after some inactivity for gw-1. Only 1 entry should be present for gw-2.
+ OVS_WAIT_UNTIL([
+@@ -34938,14 +34944,12 @@ AT_CHECK([ovn-sbctl get datapath $uuid external_ids:mac_binding_age_threshold],
+ ])
+ 
+ # Send GARP to populate MAC binding table records
+-send_garp hv1 ext1 10 # belong to 192.168.10.0/24
+-send_garp hv2 ext2 20 # belong to 192.168.10.20/32
+-send_garp hv2 ext2 65 # belong to 192.168.10.64/26
+-
+-ip_addresses=("192.168.10.10" "192.168.10.20" "192.168.10.65")
+-logical_ports=("gw-1-public" "gw-2-public")
+-for ip in "${ip_addresses[@]}"; do
+-    for port in "${logical_ports[@]}"; do
++send_garp hv1 ext1 2 "00:00:00:00:10:10" "ff:ff:ff:ff:ff:ff" "192.168.10.10" "192.168.10.10" # belong to 192.168.10.0/24
++send_garp hv2 ext2 2 "00:00:00:00:10:20" "ff:ff:ff:ff:ff:ff" "192.168.10.20" "192.168.10.20" # belong to 192.168.10.20/32
++send_garp hv2 ext2 2 "00:00:00:00:10:65" "ff:ff:ff:ff:ff:ff" "192.168.10.65" "192.168.10.65" # belong to 192.168.10.64/26
++
++for ip in 192.168.10.10 192.168.10.20 192.168.10.65; do
++    for port in gw-1-public gw-2-public; do
+         wait_row_count mac_binding 1 ip=$ip logical_port=$port
+     done
+ done
+@@ -34955,9 +34959,8 @@ OVS_WAIT_UNTIL([
+ ])
+ 
+ # The other two should remain because the corresponding prefixes have threshold 0
+-ip_addresses=("192.168.10.20" "192.168.10.65")
+-for ip in "${ip_addresses[@]}"; do
+-    for port in "${logical_ports[@]}"; do
++for ip in 192.168.10.20 192.168.10.65; do
++    for port in gw-1-public gw-2-public; do
+         check_row_count mac_binding 1 ip=$ip logical_port=$port
+     done
+ done
+@@ -34973,11 +34976,11 @@ AT_CHECK([ovn-sbctl get datapath $uuid external_ids:mac_binding_age_threshold],
+ ])
+ 
+ # Send GARP to populate MAC binding table records
+-send_garp hv1 ext1 10 # belong to default
+-send_garp hv2 ext2 65 # belong to 192.168.10.64/26
++send_garp hv1 ext1 2 "00:00:00:00:10:10" "ff:ff:ff:ff:ff:ff" "192.168.10.10" "192.168.10.10" # belong to default
++send_garp hv2 ext2 2 "00:00:00:00:10:65" "ff:ff:ff:ff:ff:ff" "192.168.10.65" "192.168.10.65" # belong to 192.168.10.64/26
+ 
+-for ip in "${ip_addresses[@]}"; do
+-    for port in "${logical_ports[@]}"; do
++for ip in 192.168.10.10 192.168.10.65; do
++    for port in gw-1-public gw-2-public; do
+         wait_row_count mac_binding 1 ip=$ip logical_port=$port
+     done
+ done
+@@ -34985,7 +34988,7 @@ done
+ OVS_WAIT_UNTIL([
+     test "1" = "$(ovn-sbctl list mac_binding | grep -c '192.168.10.10')"
+ ])
+-for port in "${logical_ports[@]}"; do
++for port in gw-1-public gw-2-public; do
+     check_row_count mac_binding 1 ip="192.168.10.65" logical_port=$port
+ done
+ check ovn-sbctl --all destroy mac_binding
+@@ -34997,7 +35000,7 @@ uuid=$(fetch_column datapath _uuid external_ids:name=gw-1)
+ AT_CHECK([ovn-sbctl get datapath $uuid external_ids:mac_binding_age_threshold], [1], [ignore], [ignore])
+ 
+ # Send GARP to populate MAC binding table records
+-send_garp hv1 ext1 10
++send_garp hv1 ext1 2 "00:00:00:00:10:10" "ff:ff:ff:ff:ff:ff" "192.168.10.10" "192.168.10.10"
+ 
+ wait_row_count mac_binding 1 ip="192.168.10.10" logical_port="gw-1-public"
+ wait_row_count mac_binding 1 ip="192.168.10.10" logical_port="gw-2-public"
+@@ -35021,18 +35024,15 @@ AT_CHECK([ovn-sbctl get datapath $uuid external_ids:mac_binding_age_threshold],
+ ])
+ 
+ # Send GARP to populate MAC binding table records
+-send_garp hv1 ext1 10 # belong to 192.168.10.0/24
+-send_garp hv2 ext2 20 # belong to 192.168.10.20/32
++send_garp hv1 ext1 2 "00:00:00:00:10:10" "ff:ff:ff:ff:ff:ff" "192.168.10.10" "192.168.10.10" # belong to 192.168.10.0/24
++send_garp hv2 ext2 2 "00:00:00:00:10:20" "ff:ff:ff:ff:ff:ff" "192.168.10.20" "192.168.10.20" # belong to 192.168.10.20/32
+ 
+-ip_addresses=("192.168.10.10" "192.168.10.20")
+-logical_ports=("gw-1-public" "gw-2-public")
+-for ip in "${ip_addresses[@]}"; do
+-    for port in "${logical_ports[@]}"; do
++for ip in 192.168.10.10 192.168.10.20; do
++    for port in gw-1-public gw-2-public; do
+         wait_row_count mac_binding 1 ip=$ip logical_port=$port
+     done
+ done
+ 
+-
+ OVS_WAIT_UNTIL([
+     test "0" = "$(ovn-sbctl list mac_binding | grep -c '192.168.10.10')"
+ ])
+@@ -35054,6 +35054,7 @@ sim_add hv1
+ as hv1
+ check ovs-vsctl add-br br-phys
+ ovn_attach n1 br-phys 192.168.0.1
++ovn-appctl -t ovn-controller vlog/set mac_cache:file:dbg pinctrl:file:dbg
+ 
+ check ovn-nbctl                                                     \
+     -- ls-add ls1                                                   \
+@@ -35095,10 +35096,10 @@ wait_row_count mac_binding 1 ip="192.168.10.10" logical_port="lr-ls1"
+ 
+ dnl Check local mac binding cache.
+ lr_key=$(fetch_column datapath_binding tunnel_key external_ids:name=lr)
+-mb_uuid=$(fetch_column mac_binding _uuid logical_port=lr-ls1)
++cookie=$(fetch_column mac_binding _uuid logical_port=lr-ls1 | cut -d'-' -f1)
+ OVS_WAIT_FOR_OUTPUT_UNQUOTED([as hv1 ovn-appctl -t ovn-controller debug/dump-mac-bindings], [0], [dnl
+ Local MAC bindings:
+-SB UUID: $mb_uuid, datapath-key: $lr_key, port-key: 0, ip: 192.168.10.10, mac: 00:00:00:00:10:10
++cookie: 0x$cookie, datapath-key: $lr_key, port-key: 0, ip: 192.168.10.10, mac: 00:00:00:00:10:10
+ ])
+ 
+ dnl Remove router port.  This deletes the mac binding in the same transaction.
+@@ -35121,10 +35122,10 @@ send_garp hv1 vif2 2 00:00:00:00:20:10 ff:ff:ff:ff:ff:ff 192.168.20.10 192.168.2
+ wait_row_count mac_binding 1 ip="192.168.20.10" logical_port="lr-ls2"
+ 
+ dnl Check local mac binding cache.
+-mb_uuid=$(fetch_column mac_binding _uuid logical_port=lr-ls2)
++cookie=$(fetch_column mac_binding _uuid logical_port=lr-ls2 | cut -d'-' -f1)
+ OVS_WAIT_FOR_OUTPUT_UNQUOTED([as hv1 ovn-appctl -t ovn-controller debug/dump-mac-bindings], [0], [dnl
+ Local MAC bindings:
+-SB UUID: $mb_uuid, datapath-key: $lr_key, port-key: 0, ip: 192.168.20.10, mac: 00:00:00:00:20:10
++cookie: 0x$cookie, datapath-key: $lr_key, port-key: 0, ip: 192.168.20.10, mac: 00:00:00:00:20:10
+ ])
+ 
+ dnl Change LRP tunnel key.
+@@ -35142,6 +35143,89 @@ OVN_CLEANUP([hv1])
+ AT_CLEANUP
+ ])
+ 
++OVN_FOR_EACH_NORTHD([
++AT_SETUP([MAC binding aging - persistence of the active entry])
 +AT_SKIP_IF([test $HAVE_SCAPY = no])
 +ovn_start
 +
@@ -648,12 +1429,13 @@ index 261f7d7be..575a3523f 100644
 +as hv1
 +check ovs-vsctl add-br br-phys
 +ovn_attach n1 br-phys 192.168.0.1
++ovn-appctl -t ovn-controller vlog/set mac_cache:file:dbg pinctrl:file:dbg
 +
 +check ovn-nbctl                                                     \
 +    -- ls-add ls1                                                   \
 +    -- ls-add ls2                                                   \
 +    -- lr-add lr                                                    \
-+    -- set logical_router lr options:mac_binding_age_threshold=3600 \
++    -- set logical_router lr options:mac_binding_age_threshold=4    \
 +    -- lrp-add lr lr-ls1 00:00:00:00:10:00 192.168.10.1/24          \
 +    -- lrp-add lr lr-ls2 00:00:00:00:20:00 192.168.20.1/24          \
 +    -- lsp-add ls1 ls1-lr                                           \
@@ -682,67 +1464,39 @@ index 261f7d7be..575a3523f 100644
 +dnl Wait for pinctrl thread to be connected.
 +OVS_WAIT_UNTIL([grep pinctrl hv1/ovn-controller.log | grep -q connected])
 +
-+send_garp() {
-+    hv=$1
-+    dev=$2
-+    mac=$3
-+    ip=$4
-+
-+    packet=$(fmt_pkt "Ether(dst='ff:ff:ff:ff:ff:ff', src='${mac}')/ \
-+                      ARP(op=2, hwsrc='${mac}', hwdst='${mac}',     \
-+                      psrc='${ip}', pdst='${ip}')")
-+    as $hv ovs-appctl netdev-dummy/receive $dev $packet
-+}
-+
-+AS_BOX([Remove LRP with learnt MAC_Binding])
-+dnl Populate MAC Binding entry.
-+send_garp hv1 vif1 00:00:00:00:10:10 192.168.10.10
++dnl Populate MAC Binding entries.  Wait between two, so they have an initial
++dnl difference in timestamps around half the age threshold.
++send_garp hv1 vif2 2 00:00:00:00:20:10 ff:ff:ff:ff:ff:ff 192.168.20.10 192.168.20.10
++wait_row_count mac_binding 1 ip="192.168.20.10" logical_port="lr-ls2"
++sleep 2
++send_garp hv1 vif1 2 00:00:00:00:10:10 ff:ff:ff:ff:ff:ff 192.168.10.10 192.168.10.10
 +wait_row_count mac_binding 1 ip="192.168.10.10" logical_port="lr-ls1"
 +
-+dnl Check local mac binding cache.
-+lr_key=$(fetch_column datapath_binding tunnel_key external_ids:name=lr)
-+mb_uuid=$(fetch_column mac_binding _uuid logical_port=lr-ls1)
-+OVS_WAIT_FOR_OUTPUT_UNQUOTED([as hv1 ovn-appctl -t ovn-controller debug/dump-mac-bindings], [0], [dnl
-+Local MAC bindings:
-+SB UUID: $mb_uuid, datapath-key: $lr_key, port-key: 0, ip: 192.168.10.10, mac: 00:00:00:00:10:10
-+])
++send_udp() {
++    local hv=$1 dev=$2 byte=$3
 +
-+dnl Remove router port.  This deletes the mac binding in the same transaction.
-+check ovn-nbctl --wait=hv lrp-del lr-ls1
++    packet=$(fmt_pkt "Ether(dst='00:00:00:00:10:00', src='00:00:00:00:10:${byte}')/ \
++                      IP(dst='192.168.20.${byte}', src='192.168.10.${byte}')/UDP()")
++    check as $hv ovs-appctl netdev-dummy/receive $dev $packet
++}
 +
-+dnl Check local mac binding cache - it should be empty now.
-+AT_CHECK([as hv1 ovn-appctl -t ovn-controller debug/dump-mac-bindings], [0], [dnl
-+Local MAC bindings:
-+])
++uuid=$(fetch_column mac_binding _uuid ip="192.168.10.10" logical_port="lr-ls1")
++for i in $(seq 12); do
++    # Keep one entry alive by sending traffic that uses it.
++    send_udp hv1 vif1 10
++    sleep 1
++    # The entry must not expire.
++    check_row_count mac_binding 1 ip="192.168.10.10" logical_port="lr-ls1"
++    as hv1 ovs-ofctl dump-flows br-int table=OFTABLE_MAC_CACHE_USE
++done
++# Check that it's the same entry.
++uuid2=$(fetch_column mac_binding _uuid ip="192.168.10.10" logical_port="lr-ls1")
++check test "$uuid" = "$uuid2"
 +
-+AS_BOX([Change LRP tunnel-key with learnt MAC_Binding and remove LRP])
-+dnl Re-add port.
-+check ovn-nbctl \
-+    -- set logical_router_port lr-ls2 options:requested-tnl-key=42
-+check ovn-nbctl --wait=hv sync
-+check_column 42 Port_Binding tunnel_key logical_port=lr-ls2
-+
-+dnl Populate MAC Binding entry.
-+send_garp hv1 vif2 00:00:00:00:20:10 192.168.20.10
-+wait_row_count mac_binding 1 ip="192.168.20.10" logical_port="lr-ls2"
-+
-+dnl Check local mac binding cache.
-+mb_uuid=$(fetch_column mac_binding _uuid logical_port=lr-ls2)
-+OVS_WAIT_FOR_OUTPUT_UNQUOTED([as hv1 ovn-appctl -t ovn-controller debug/dump-mac-bindings], [0], [dnl
-+Local MAC bindings:
-+SB UUID: $mb_uuid, datapath-key: $lr_key, port-key: 0, ip: 192.168.20.10, mac: 00:00:00:00:20:10
-+])
-+
-+dnl Change LRP tunnel key.
-+check ovn-nbctl --wait=hv set logical_router_port lr-ls2 options:requested-tnl-key=43
-+check_column 43 Port_Binding tunnel_key logical_port=lr-ls2
-+
-+dnl Remove router port.  This deletes the mac binding in the same transaction.
-+check ovn-nbctl --wait=hv lrp-del lr-ls2
-+dnl Check local mac binding cache - it should be empty now.
-+AT_CHECK([as hv1 ovn-appctl -t ovn-controller debug/dump-mac-bindings], [0], [dnl
-+Local MAC bindings:
-+])
++# The other entry must have expired by now.
++check_row_count mac_binding 0 ip="192.168.20.10" logical_port="lr-ls2"
++# Wait for the alive one to expire as well.
++wait_row_count mac_binding 0 ip="192.168.10.10" logical_port="lr-ls1"
 +
 +OVN_CLEANUP([hv1])
 +AT_CLEANUP
@@ -751,103 +1505,329 @@ index 261f7d7be..575a3523f 100644
  OVN_FOR_EACH_NORTHD([
  AT_SETUP([router port type update and then remove])
  ovn_start
-@@ -39056,58 +39166,60 @@ AT_CLEANUP
- ])
+@@ -35471,6 +35555,22 @@ m4_define([MULTIPLE_OVS_INT],
+            sed -e 's/n_bytes=[[0-9]]*, //g'
+    }
  
- OVN_FOR_EACH_NORTHD([
--AT_SETUP([localnet port flows after deletion])
-+AT_SETUP([Multiple localnet ports without vlans])
-+AT_KEYWORDS([localnet])
++   WAIT_UNTIL_FLOWS()
++   {
++       cookie=${1}
++       interface=${2}
++       OVS_WAIT_UNTIL([
++           ofport=$(ovs-vsctl --bare --columns ofport find Interface name=$interface)
++           ovs-ofctl dump-flows br-int | grep "cookie=$cookie" | grep "actions=output:$ofport"
++       ])
++   }
 +
- ovn_start
++   get_nb_flows()
++   {
++       cookie=${1}
++       ovs-ofctl dump-flows br-int | grep -c "cookie=$cookie"
++   }
 +
- net_add n1
-+sim_add hv1
-+ovs-vsctl add-br br-phys
-+ovn_attach n1 br-phys 192.168.0.1
-+ovs-vsctl set Open_vSwitch . external-ids:ovn-bridge-mappings=phys:br-phys
+    check ovn-nbctl ls-add ls
+    check ovn-nbctl lsp-add ls lp
+    if test X$1 != X; then
+@@ -35494,13 +35594,11 @@ m4_define([MULTIPLE_OVS_INT],
+    echo ======================================================
+    echo === Flows after iface-id set for the old interface ===
+    echo ======================================================
+-   COOKIE=$(ovn-sbctl find port_binding logical_port=lp|grep uuid|cut -d: -f2| cut -c1-8 | sed 's/^\s*0\{0,8\}//')
++   COOKIE=$(ovn-debug uuid-to-cookie $(fetch_column port_binding _uuid logical_port=lp))
  
--check ovn-nbctl ls-add sw0
-+check ovn-nbctl lr-add lr1
-+check ovn-nbctl lrp-add lr1 lr1-ls1 00:00:01:ff:02:03 192.168.1.254/24
- 
--for i in 1 2; do
--    check ovn-nbctl lsp-add sw0 sw0-p${i} -- lsp-set-addresses sw0-p${i} "00:00:10:01:02:0${i} 10.0.0.${i}"
--    sim_add hv${i}
--    as hv${i}
--    ovs-vsctl add-br br-phys
--    ovn_attach n1 br-phys 192.168.0.${i}
--    ovs-vsctl set open . external_ids:ovn-bridge-mappings=physnet1:br-phys
--    ovs-vsctl add-port br-int vif${i} -- \
--        set Interface vif${i} external-ids:iface-id=sw0-p${i} \
--                              options:tx_pcap=hv${i}/vif${i}-tx.pcap \
--                              options:rxq_pcap=hv${i}/vif${i}-rx.pcap
--done
-+check ovn-nbctl ls-add ls1
-+check ovn-nbctl lsp-add ls1 ls1-lr1
-+check ovn-nbctl lsp-set-type ls1-lr1 router
-+check ovn-nbctl lsp-set-options ls1-lr1 router-port=lr1-ls1
-+check ovn-nbctl lsp-set-addresses ls1-lr1 router
- 
--check ovn-nbctl lr-add lr0
--check ovn-nbctl lrp-add lr0 lr0-sw0 00:00:00:00:ff:01 10.0.0.254/24
--check ovn-nbctl lsp-add sw0 sw0-lr0
--check ovn-nbctl lsp-set-type sw0-lr0 router
--check ovn-nbctl lsp-set-addresses sw0-lr0 router
--check ovn-nbctl lsp-set-options sw0-lr0 router-port=lr0-sw0
-+check ovn-nbctl ls-add pub
-+check ovn-nbctl lsp-add pub pub-lr1
-+check ovn-nbctl lsp-set-type pub-lr1 router
-+check ovn-nbctl lsp-set-options pub-lr1 router-port=lr1-pub
-+check ovn-nbctl lsp-set-addresses pub-lr1 router
+-   OVS_WAIT_UNTIL([
+-       ofport=$(ovs-vsctl --bare --columns ofport find Interface name=lpold)
+-       ovs-ofctl dump-flows br-int | grep $COOKIE | grep "actions=output:$ofport"
+-   ])
+-   nb_flows=`ovs-ofctl dump-flows br-int | grep $COOKIE | wc -l`
++   WAIT_UNTIL_FLOWS $COOKIE lpold
 +
-+check ovn-nbctl lrp-add lr1 lr1-pub 00:00:01:ff:01:03 172.16.1.254/24
-+check ovn-nbctl lrp-set-gateway-chassis lr1-pub hv1
++   nb_flows=$(get_nb_flows $COOKIE )
+    echo $nb_flows "flows after iface-id set for old interface"
  
- check ovn-nbctl --wait=hv sync
+    echo ======================================================
+@@ -35509,11 +35607,8 @@ m4_define([MULTIPLE_OVS_INT],
+    # Set external_ids:iface-id within same transaction as adding the port.
+    # This will generally cause ovn-controller to get initially notified of ovs interface changes with ofport == 0.
+    check ovs-vsctl add-port br-int lpnew -- set interface lpnew type=internal -- set interface lpnew external_ids:iface-id=lp
+-   OVS_WAIT_UNTIL([
+-       ofport=$(ovs-vsctl --bare --columns ofport find Interface name=lpnew)
+-       ovs-ofctl dump-flows br-int | grep $COOKIE | grep "actions=output:$ofport"
+-   ])
+-   check test "$nb_flows" = $(ovs-ofctl dump-flows br-int | grep $COOKIE | wc -l)
++   WAIT_UNTIL_FLOWS $COOKIE lpnew
++   check test "$nb_flows" = $(get_nb_flows $COOKIE)
+    flows_lpnew=$(get_flows $COOKIE)
+ 
+    echo ======================================================
+@@ -35522,7 +35617,7 @@ m4_define([MULTIPLE_OVS_INT],
+    check ovs-vsctl del-port br-int lpold
+    # We do not expect changes, so let's wait for controller to get time to process any update
+    check ovn-nbctl --wait=hv sync
+-   check test "$nb_flows" = $(ovs-ofctl dump-flows br-int | grep $COOKIE | wc -l)
++   check test "$nb_flows" = $(get_nb_flows $COOKIE)
+    flows_after_deletion=$(get_flows $COOKIE)
+    check test "$flows_lpnew" = "$flows_after_deletion"
+ 
+@@ -35533,23 +35628,15 @@ m4_define([MULTIPLE_OVS_INT],
+    # This will generally cause ovn-controller to get notified of ovs interface changes with a proper ofport.
+    check ovs-vsctl add-port br-int lptemp -- set Interface lptemp type=internal
+    check ovs-vsctl set Interface lptemp external_ids:iface-id=lp
+-   OVS_WAIT_UNTIL([
+-       ofport=$(ovs-vsctl --bare --columns ofport find Interface name=lptemp)
+-       ovs-ofctl dump-flows br-int | grep $COOKIE | grep "actions=output:$ofport"
+-   ])
+-   check test "$nb_flows" = $(ovs-ofctl dump-flows br-int | grep $COOKIE | wc -l)
++   WAIT_UNTIL_FLOWS $COOKIE lptemp
++   check test "$nb_flows" = $(get_nb_flows $COOKIE)
+ 
+    echo ======================================================
+    echo ======= Flows after lptemp interface is deleted ======
+    echo ======================================================
+    check ovs-vsctl del-port br-int lptemp
+-   OVS_WAIT_UNTIL([
+-       ofport=$(ovs-vsctl --bare --columns ofport find Interface name=lpnew)
+-       echo $ofport
+-       ovs-ofctl dump-flows br-int  | grep $COOKIE
+-       ovs-ofctl dump-flows br-int | grep $COOKIE | grep "actions=output:$ofport"
+-   ])
+-   check test "$nb_flows" = $(ovs-ofctl dump-flows br-int | grep $COOKIE | wc -l)
++   WAIT_UNTIL_FLOWS $COOKIE lpnew
++   check test "$nb_flows" = $(get_nb_flows $COOKIE)
+    flows_after_deletion=$(get_flows $COOKIE)
+    check test "$flows_lpnew" = "$flows_after_deletion"
+ 
+@@ -35558,7 +35645,7 @@ m4_define([MULTIPLE_OVS_INT],
+    echo ======================================================
+    check ovs-vsctl del-port br-int lpnew
+    OVS_WAIT_UNTIL([
+-       nb_flows=`ovs-ofctl dump-flows br-int | grep $COOKIE | wc -l`
++       nb_flows=`get_nb_flows $COOKIE`
+        test "${nb_flows}" = $nb_flows_ref
+    ])
+ 
+@@ -35571,21 +35658,15 @@ m4_define([MULTIPLE_OVS_INT],
+    check ovs-vsctl set interface lpnew external_ids:iface-id=lp
+ 
+    # Wait for lpnew  flows to be installed
+-   OVS_WAIT_UNTIL([
+-       ofport=$(ovs-vsctl --bare --columns ofport find Interface name=lpnew)
+-       ovs-ofctl dump-flows br-int | grep $COOKIE | grep "actions=output:$ofport"
+-   ])
++   WAIT_UNTIL_FLOWS $COOKIE lpnew
+    flows_lpnew=$(get_flows $COOKIE)
+-   nb_flows=`ovs-ofctl dump-flows br-int | grep $COOKIE | wc -l`
++   nb_flows=`get_nb_flows $COOKIE`
+ 
+    check ovs-vsctl add-port br-int lptemp -- set Interface lptemp type=internal
+    check ovs-vsctl set Interface lptemp external_ids:iface-id=lp
+ 
+    # Wait for lptemp  flows to be installed
+-   OVS_WAIT_UNTIL([
+-       ofport=$(ovs-vsctl --bare --columns ofport find Interface name=lptemp)
+-       ovs-ofctl dump-flows br-int | grep $COOKIE | grep "actions=output:$ofport"
+-   ])
++   WAIT_UNTIL_FLOWS $COOKIE lptemp
+ 
+    # Delete both lpold and lptemp to go to a stable situation
+    check ovs-vsctl del-port br-int lptemp
+@@ -35596,21 +35677,15 @@ m4_define([MULTIPLE_OVS_INT],
+    ])
+ 
+    # Wait for correct/lpnew flows to be installed
+-   OVS_WAIT_UNTIL([
+-       ofport=$(ovs-vsctl --bare --columns ofport find Interface name=lpnew)
+-       ovs-ofctl dump-flows br-int | grep $COOKIE | grep "actions=output:$ofport"
+-   ])
+-   check test "$nb_flows" = $(ovs-ofctl dump-flows br-int | grep $COOKIE | wc -l)
++   WAIT_UNTIL_FLOWS $COOKIE lpnew
++   check test "$nb_flows" = $(get_nb_flows $COOKIE)
+    flows_after_deletion=$(get_flows $COOKIE)
+    check test "$flows_lpnew" = "$flows_after_deletion"
+ 
+    # Check that recompute still works
+    check ovn-appctl -t ovn-controller recompute
+-   OVS_WAIT_UNTIL([
+-       ofport=$(ovs-vsctl --bare --columns ofport find Interface name=lpnew)
+-       ovs-ofctl dump-flows br-int | grep $COOKIE | grep "actions=output:$ofport"
+-   ])
+-   check test "$nb_flows" = $(ovs-ofctl dump-flows br-int | grep $COOKIE | wc -l)
++   WAIT_UNTIL_FLOWS $COOKIE lpnew
++   check test "$nb_flows" = $(get_nb_flows $COOKIE)
+    flows_after_deletion=$(get_flows $COOKIE)
+    check test "$flows_lpnew" = "$flows_after_deletion"
+ 
+@@ -37088,6 +37163,7 @@ ovs-vsctl -- add-port br-phys ext0 -- \
+     options:rxq_pcap=hv1/ext0-rx.pcap \
+     ofport-request=2
+ ovs-vsctl set open . external_ids:ovn-bridge-mappings=physnet1:br-phys
++ovn-appctl -t ovn-controller vlog/set mac_cache:file:dbg pinctrl:file:dbg
+ 
+ OVN_POPULATE_ARP
  wait_for_ports_up
- 
--# We should not have any flows in table OFTABLE_PHY_TO_LOG from in_port different from vif1 and ovn-hv2-0
--OVN_WAIT_REMOTE_INPUT_FLOWS(["hv1"],["hv2"])
--of1=$(as hv1 ovs-vsctl --bare --columns ofport find Interface name=vif1)
--of2=$(as hv1 ovs-vsctl --bare --columns ofport find Interface name=ovn-hv2-0)
--AT_CHECK([as hv1 ovs-ofctl dump-flows br-int table=OFTABLE_PHY_TO_LOG | grep -v NXST_FLOW | grep "in_port=" | grep -v "in_port=$of1" | grep -v "in_port=$of2" | wc -l], [0], [dnl
--0
--])
--
--# Add localnet port to sw0
--check ovn-nbctl lsp-add sw0 ln-sw0 -- lsp-set-addresses ln-sw0 unknown -- lsp-set-type ln-sw0 localnet
--check ovn-nbctl --wait=hv lsp-set-options ln-sw0 network_name=physnet1 -- set logical_switch_port ln-sw0 tag_request=100
-+check ovn-nbctl -- lsp-add pub pub-ln -- lsp-set-type pub-ln localnet -- lsp-set-addresses pub-ln unknown -- lsp-set-options pub-ln network_name=phys
-+check ovn-nbctl -- lsp-add ls1 ls1-ln -- lsp-set-type ls1-ln localnet -- lsp-set-addresses ls1-ln unknown -- lsp-set-options ls1-ln network_name=phys
- 
--OVN_WAIT_PATCH_PORT_FLOWS(["ln-sw0"], ["hv1"])
--AT_CHECK([as hv1 ovs-ofctl dump-flows br-int table=OFTABLE_PHY_TO_LOG | grep -v NXST_FLOW | grep "in_port=" | grep -v "in_port=$of1" | grep -v "in_port=$of2" | wc -l], [0], [dnl
--2
-+# Wait for ofports.
-+OVS_WAIT_UNTIL([
-+    pub_ln_ofport=$(as hv1 ovs-vsctl --bare --columns ofport find Interface name=patch-br-int-to-pub-ln)
-+    test -n "$pub_ln_ofport" && test 1 -le $pub_ln_ofport
- ])
- 
--# Remove localnet port from sw0. Peer-ports flows should be deleted.
--check ovn-nbctl --wait=hv lsp-del ln-sw0
--AT_CHECK([as hv1 ovs-ofctl dump-flows br-int table=OFTABLE_PHY_TO_LOG | grep -v NXST_FLOW | grep "in_port=" | grep -v "in_port=$of1" | grep -v "in_port=$of2" | wc -l], [0], [dnl
--0
-+OVS_WAIT_UNTIL([
-+    ls1_ln_ofport=$(as hv1 ovs-vsctl --bare --columns ofport find Interface name=patch-br-int-to-ls1-ln)
-+    test -n "$ls1_ln_ofport" && test 1 -le $ls1_ln_ofport
- ])
- 
--OVN_CLEANUP([hv1],[hv2])
-+pub_lr1_cookie=$(ovn-sbctl --bare --columns _uuid list port_binding lr1-pub | awk -F '-' '{print $1}')
-+ls1_lr1_cookie=$(ovn-sbctl --bare --columns _uuid list port_binding lr1-ls1 | awk -F '-' '{print $1}')
-+
-+# Expect to receive one flow matching on conjunction id (replacing source mac with router port mac)
-+OVS_WAIT_UNTIL([test "X1" = "X$(ovs-ofctl dump-flows br-int cookie=0x${ls1_lr1_cookie}/-1 | grep "conj_id=100" | grep in_port=$ls1_ln_ofport | wc -l)"])
-+OVS_WAIT_UNTIL([test "X1" = "X$(ovs-ofctl dump-flows br-int cookie=0x${pub_lr1_cookie}/-1 | grep "conj_id=100" | grep in_port=$pub_ln_ofport | wc -l)"])
-+
-+OVN_CLEANUP([hv1])
-+
+@@ -37133,6 +37209,88 @@ OVN_CLEANUP([hv1])
  AT_CLEANUP
  ])
+ 
++OVN_FOR_EACH_NORTHD([
++AT_SETUP([FDB aging - persistence of the active entry])
++AT_SKIP_IF([test $HAVE_SCAPY = no])
++ovn_start
++
++net_add n1
++
++check ovn-nbctl ls-add ls0
++
++check ovn-nbctl lsp-add ls0 ln_port -- \
++      lsp-set-addresses ln_port unknown -- \
++      lsp-set-type ln_port localnet -- \
++      lsp-set-options ln_port network_name=physnet1 -- \
++      set logical_switch_port ln_port options:localnet_learn_fdb=true -- \
++      set logical_switch ls0 other_config:fdb_age_threshold=4
++
++check ovn-nbctl lsp-add ls0 vif1 -- \
++      lsp-set-addresses vif1 "00:00:00:00:10:10 192.168.10.10"
++
++sim_add hv1
++as hv1
++ovs-vsctl add-br br-underlay
++ovn_attach n1 br-underlay 192.168.0.1
++ovs-vsctl add-br br-phys
++ovs-vsctl -- add-port br-int vif1 -- \
++    set interface vif1 external-ids:iface-id=vif1 \
++    options:tx_pcap=hv1/vif1-tx.pcap \
++    options:rxq_pcap=hv1/vif1-rx.pcap \
++    ofport-request=1
++ovs-vsctl -- add-port br-phys ext0 -- \
++    set interface ext0 \
++    options:tx_pcap=hv1/ext0-tx.pcap \
++    options:rxq_pcap=hv1/ext0-rx.pcap \
++    ofport-request=2
++ovs-vsctl set open . external_ids:ovn-bridge-mappings=physnet1:br-phys
++ovn-appctl -t ovn-controller vlog/set mac_cache:file:dbg pinctrl:file:dbg
++
++OVN_POPULATE_ARP
++wait_for_ports_up
++check ovn-nbctl --wait=hv sync
++
++send_packet() {
++    packet=$(fmt_pkt "
++            Ether(dst='00:00:00:00:10:10', src='00:00:00:00:10:${1}') /
++            IP(src='192.168.10.${1}', dst='192.168.10.10') /
++            UDP(sport=1234, dport=1235)
++           ")
++    check ovs-appctl netdev-dummy/receive ext0 $packet
++}
++
++# Send packets to create FDB entries.  Wait between two, so they have an
++# initial difference in timestamps around half the age threshold.
++send_packet 20
++wait_row_count fdb 1 mac='"00:00:00:00:10:20"'
++sleep 2
++send_packet 30
++wait_row_count fdb 1 mac='"00:00:00:00:10:30"'
++
++timestamp=$(fetch_column fdb timestamp mac='"00:00:00:00:10:20"')
++
++uuid=$(fetch_column fdb _uuid mac='"00:00:00:00:10:30"')
++for i in $(seq 12); do
++    # Keep one entry alive by sending traffic that uses it.
++    send_packet 30
++    sleep 1
++    # The entry must not expire.
++    check_row_count fdb 1 mac='"00:00:00:00:10:30"'
++    as hv1 ovs-ofctl dump-flows br-int table=OFTABLE_LOOKUP_FDB
++done
++# Check that it's the same entry.
++uuid2=$(fetch_column fdb _uuid mac='"00:00:00:00:10:30"')
++check test "$uuid" = "$uuid2"
++
++# The other entry must have expired by now.
++wait_row_count fdb 0 mac='"00:00:00:00:10:20"'
++# Wait for the alive one to expire as well.
++wait_row_count fdb 0 mac='"00:00:00:00:10:30"'
++
++OVN_CLEANUP([hv1])
++AT_CLEANUP
++])
++
+ OVN_FOR_EACH_NORTHD([
+ AT_SETUP([DNAT_SNAT and LB traffic])
+ AT_KEYWORDS([dnat-snat-lb])
+diff --git a/tests/system-ovn.at b/tests/system-ovn.at
+index a12a96a6d..0389aeaf9 100644
+--- a/tests/system-ovn.at
++++ b/tests/system-ovn.at
+@@ -14239,3 +14239,72 @@ OVS_TRAFFIC_VSWITCHD_STOP(["/failed to query port patch-.*/d
+ /connection dropped.*/d"])
+ AT_CLEANUP
+ ])
++
++OVN_FOR_EACH_NORTHD([
++AT_SETUP([neighbor_responder for all])
++AT_KEYWORDS([neighbor_responder])
++AT_SKIP_IF([test "$HAVE_ARPING" = no])
++
++CHECK_CONNTRACK()
++CHECK_CONNTRACK_NAT()
++
++ovn_start
++OVS_TRAFFIC_VSWITCHD_START()
++ADD_BR([br-int])
++
++# Set external-ids in br-int needed for ovn-controller
++ovs-vsctl \
++        -- set Open_vSwitch . external-ids:system-id=hv1 \
++        -- set Open_vSwitch . external-ids:ovn-remote=unix:$ovs_base/ovn-sb/ovn-sb.sock \
++        -- set Open_vSwitch . external-ids:ovn-encap-type=geneve \
++        -- set Open_vSwitch . external-ids:ovn-encap-ip=169.0.0.1 \
++        -- set bridge br-int fail-mode=secure other-config:disable-in-band=true
++
++# Start ovn-controller
++start_daemon ovn-controller
++
++check_uuid ovn-nbctl create Logical_Router name=lr options:chassis=hv1
++check ovn-nbctl ls-add ls
++
++# Connect alice to R2
++check ovn-nbctl lrp-add lr lr-ls 00:00:02:01:02:03 192.168.1.254/24
++check ovn-nbctl lsp-add ls ls-lr -- set Logical_Switch_Port ls-lr \
++    type=router options:router-port=lr-ls addresses=\"00:00:02:01:02:03\"
++
++# Logical port 'foo' in switch 'foo'.
++ADD_NAMESPACES(foo)
++ADD_VETH(foo, foo, br-int, "192.168.1.1/24", "f0:00:00:01:02:03", \
++         "192.168.1.254")
++check ovn-nbctl lsp-add ls foo \
++-- lsp-set-addresses foo "f0:00:00:01:02:03 192.168.1.1"
++
++check ovn-nbctl lb-add lb0 192.168.1.100 192.168.1.1
++check ovn-nbctl lr-lb-add lr lb0
++check ovn-nbctl lb-add lb1 172.16.1.100 192.168.1.1
++check ovn-nbctl lr-lb-add lr lb1
++
++NS_CHECK_EXEC([foo], [ip route add 172.16.1.100 dev foo])
++
++check ovn-nbctl set load_balancer lb0 options:neighbor_responder=all
++check ovn-nbctl set load_balancer lb1 options:neighbor_responder=all
++check ovn-nbctl --wait=hv sync
++
++NS_CHECK_EXEC([foo], [arping -q -c 3 192.168.1.100])
++NS_CHECK_EXEC([foo], [arping -q -c 3 172.16.1.100])
++
++OVS_APP_EXIT_AND_WAIT([ovn-controller])
++
++as ovn-sb
++OVS_APP_EXIT_AND_WAIT([ovsdb-server])
++
++as ovn-nb
++OVS_APP_EXIT_AND_WAIT([ovsdb-server])
++
++as northd
++OVS_APP_EXIT_AND_WAIT([ovn-northd])
++
++as
++OVS_TRAFFIC_VSWITCHD_STOP(["/failed to query port patch-.*/d
++/connection dropped.*/d"])
++AT_CLEANUP
++])

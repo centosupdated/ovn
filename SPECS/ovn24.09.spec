@@ -50,8 +50,8 @@ Name: %{pkgname}
 Summary: Open Virtual Network support
 Group: System Environment/Daemons
 URL: http://www.ovn.org/
-Version: 24.09.1
-Release: 10%{?commit0:.%{date}git%{shortcommit0}}%{?dist}
+Version: 24.09.2
+Release: 15%{?commit0:.%{date}git%{shortcommit0}}%{?dist}
 Provides: openvswitch%{pkgver}-ovn-common = %{?epoch:%{epoch}:}%{version}-%{release}
 Obsoletes: openvswitch%{pkgver}-ovn-common < 2.11.0-1
 
@@ -59,13 +59,13 @@ Obsoletes: openvswitch%{pkgver}-ovn-common < 2.11.0-1
 # lib/sflow*.[ch] files are SISSL
 License: ASL 2.0 and LGPLv2+ and SISSL
 
-%define ovncommit 972bedec0125478e2f39fb7e2d0752132f944879
+%define ovncommit df4f80a60d4cd712870aa73d32d5677448c11c78
 
 # Always pull an upstream release, since this is what we rebase to.
 Source: https://github.com/ovn-org/ovn/archive/%{ovncommit}.tar.gz#/ovn-%{version}.tar.gz
 
-%define ovscommit c598c05c85b2d38874a0ce8f7f088f6aae4fdabc
-%define ovsshortcommit c598c05
+%define ovscommit 9e07a69bbb2a7d3eb35f9b487161c50cfa5bd65e
+%define ovsshortcommit 9e07a69
 
 Source10: https://github.com/openvswitch/ovs/archive/%{ovscommit}.tar.gz#/openvswitch-%{ovsshortcommit}.tar.gz
 %define ovsdir ovs-%{ovscommit}
@@ -532,31 +532,51 @@ fi
 %{_unitdir}/ovn-controller-vtep.service
 
 %changelog
-* Tue Nov 05 2024 Xavier Simonart <xsimonar@redhat.com> - 24.09.1-10
-- Revert "controller: Properly handle localnet flows in I+P.". (#FDP-926)
-[Upstream: e090b4ee942b65d7ffed4d1a20b6dd815625cd82]
+* Wed Feb 05 2025 Ales Musil <amusil@redhat.com> - 24.09.2-15
+- controller: Omit alert for FDB and MAC binding timestamp.
+[Upstream: 2f1279e9b055fdadde464401c1ba8f14f94a7a88]
 
-* Mon Nov 04 2024 Dumitru Ceara <dceara@redhat.com> - 24.09.1-9
-- pinctrl: Skip non-local mac bindings in run_buffered_binding().
-[Upstream: 6448f5e364dc4df016f965cfd9345aed66e30dea]
+* Tue Feb 04 2025 Ilya Maximets <i.maximets@ovn.org> - 24.09.2-14
+- mac-cache: Fix expiration of active FDB entry due to skipped update. (#FDP-1132)
+[Upstream: aac52632d011a998872925fae98f67bc53f7c0a3]
 
-* Mon Nov 04 2024 Dumitru Ceara <dceara@redhat.com> - 24.09.1-8
-- pinctrl: Skip deleted mac bindings in run_buffered_binding().
-[Upstream: ea353473209cadb551f4b84793fdddaf6b7c3595]
+* Tue Feb 04 2025 Ilya Maximets <i.maximets@ovn.org> - 24.09.2-13
+- mac-cache: Fix expiration of active MAC binding due to skipped update. (#FDP-1130)
+[Upstream: bcdc178176d3caec0271f849f429b7d2123c28c5]
 
-* Mon Nov 04 2024 Dumitru Ceara <dceara@redhat.com> - 24.09.1-7
-- mac-cache: Properly handle deletion of SB mac_bindings. (#FDP-906)
-[Upstream: 8579859f516dfa07ee38e32cdebe6930d1dd3cad]
+* Tue Feb 04 2025 Ilya Maximets <i.maximets@ovn.org> - 24.09.2-12
+- mac-cache: Fix MAC binding entry lookup for timestamp refresh. (#FDP-1131)
+[Upstream: e574725207d74cbe5154e5e3456610a8bff2ff80]
 
-* Mon Nov 04 2024 Dumitru Ceara <dceara@redhat.com> - 24.09.1-6
-- pinctrl: Use correct map size in pinctrl_handle_put_fdb().
-[Upstream: 33a6ae53f444e7e6d79fc6bad839e8d7ddeb1b31]
+* Tue Feb 04 2025 Ilya Maximets <i.maximets@ovn.org> - 24.09.2-11
+- tests: Fix use of bash arrays in MAC binding tests.
+[Upstream: dd3848e81442971125fa29ce4c036957b2e3e5ca]
 
-* Tue Oct 29 2024 Naveen Yerramneni <naveen.yerramneni@nutanix.com> - 24.09.1-5
-- controller: Fix "use after free" issue in statctrl_run().
-[Upstream: 8eaa7d599138b24e18a18cf8c2435da4fe34a293]
+* Tue Feb 04 2025 Ilya Maximets <i.maximets@ovn.org> - 24.09.2-10
+- tests: Fix incorrect invocations of send_garp.
+[Upstream: 09d11179296ed341a4c38e010580092d58779455]
 
-* Fri Oct 18 2024 Mark Michelson <mmichels@redhat.com> - 24.09.1-4
-- Prepare for 24.09.2.
-[Upstream: ed12a2c39291b224b855620f415c97e7a834ed2c]
+* Wed Jan 29 2025 Ales Musil <amusil@redhat.com> - 24.09.2-9
+- northd: Do not attempt to install LS flows for LR IGMP group.
+[Upstream: 97d908128c240f25b0ba92016584c228c7db76d8]
+
+* Wed Jan 29 2025 Lorenzo Bianconi <lorenzo.bianconi@redhat.com> - 24.09.2-8
+- northd: Trigger a full recompute if lb neigh_mode option is updated. (#FDP-1054)
+[Upstream: 68c84b32977a630b6ddd33da327290309dc76f71]
+
+* Fri Jan 24 2025 Xavier Simonart <xsimonar@redhat.com> - 24.09.2-7
+- tests: Fix flaky "ovn-controller: Multiple OVS interfaces ...".
+[Upstream: c09c714a6beb413c479983d2a301411e81d89f71]
+
+* Fri Jan 24 2025 Ilya Maximets <i.maximets@ovn.org> - 24.09.2-6
+- controller: Fix IPv6 dp flow explosion by setting flow table prefixes. (#FDP-1024)
+[Upstream: 8d64f2b7dcef24d175151ba5e0732281cdeb6d54]
+
+* Thu Jan 23 2025 Frode Nordahl <fnordahl@ubuntu.com> - 24.09.2-5
+- ic: Fix NULL ptr deref on log of duplicate routes.
+[Upstream: 5a19ae8fa2965e4bf6864f84dfd1adef85ba4b13]
+
+* Tue Jan 21 2025 Mark Michelson <mmichels@redhat.com> - 24.09.2-4
+- Prepare for 24.09.3.
+[Upstream: 0a899586b9ec222b335a956021971de1c2dd2312]
 
