@@ -50,8 +50,8 @@ Name: %{pkgname}
 Summary: Open Virtual Network support
 Group: System Environment/Daemons
 URL: http://www.ovn.org/
-Version: 23.09.4
-Release: 33%{?commit0:.%{date}git%{shortcommit0}}%{?dist}
+Version: 23.09.6
+Release: 13%{?commit0:.%{date}git%{shortcommit0}}%{?dist}
 Provides: openvswitch%{pkgver}-ovn-common = %{?epoch:%{epoch}:}%{version}-%{release}
 Obsoletes: openvswitch%{pkgver}-ovn-common < 2.11.0-1
 
@@ -59,13 +59,13 @@ Obsoletes: openvswitch%{pkgver}-ovn-common < 2.11.0-1
 # lib/sflow*.[ch] files are SISSL
 License: ASL 2.0 and LGPLv2+ and SISSL
 
-%define ovncommit 6b204436d028d49765929671b20b7f4bc0248a52
+%define ovncommit ad065f1a8d80f137afc798a5091aed0ddc187d00
 
 # Always pull an upstream release, since this is what we rebase to.
 Source: https://github.com/ovn-org/ovn/archive/%{ovncommit}.tar.gz#/ovn-%{version}.tar.gz
 
-%define ovscommit c88a35fc29f0c0eb6189853bfc738c2100d4860f
-%define ovsshortcommit c88a35f
+%define ovscommit 14f8765d65ef98a8793ed3937003a3bbdfc90dd4
+%define ovsshortcommit 14f8765
 
 Source10: https://github.com/openvswitch/ovs/archive/%{ovscommit}.tar.gz#/openvswitch-%{ovsshortcommit}.tar.gz
 %define ovsdir ovs-%{ovscommit}
@@ -532,123 +532,39 @@ fi
 %{_unitdir}/ovn-controller-vtep.service
 
 %changelog
-* Tue Sep 24 2024 Ales Musil <amusil@redhat.com> - 23.09.4-33
-- northd: Fix NULL pointer deref within build_bfd_table.
-[Upstream: 8e97c06742cebac4c9bec1f95bda627aa468a2cb]
+* Tue Jan 21 2025 Numan Siddique <numans@ovn.org> - 23.09.6-12
+- Skip only OVN DNS responder packets from OUT_ACL.
+[Upstream: ff10fb9f84f21d814ef5988d223f2d4f81ba4a57]
 
-* Fri Sep 20 2024 Ales Musil <amusil@redhat.com> - 23.09.4-32
-- physical: Prevent wrong FDB to be learned with multichassis port. (#FDP-620)
-[Upstream: db7c577eca3ac0a030f4a9d626935cc2fc68da07]
+* Wed Nov 27 2024 Ilya Maximets <i.maximets@ovn.org> - 23.09.6-11
+- northd: Don't generate IPv6 prefix delegation flows if not configured. (#FDP-992)
+[Upstream: 136c7fb6495f0f29fe0c70569ede902068535a03]
 
-* Thu Sep 19 2024 Xavier Simonart <xsimonar@redhat.com> - 23.09.4-31
-- ovn-controller: Fix potential assert when exiting.
-[Upstream: fa8e36f5a519b76642df1843aafb1c0852c2211b]
+* Wed Nov 27 2024 Lorenzo Bianconi <lorenzo.bianconi@redhat.com> - 23.09.6-10
+- controller: Remove leftover check in pinctrl_handle_put_dhcp_opts().
+[Upstream: 2014f470c451c7d7eab1af0619537a6f2984b7c0]
 
-* Tue Aug 27 2024 Mark Michelson <mmichels@redhat.com> - 23.09.4-30
-- Documentation: Add inclusive-language documentation.
-[Upstream: ec2ade138a11f9438dcf8b2e47a98045b41b5585]
+* Mon Nov 25 2024 Jacob Tanenbaum <jtanenba@redhat.com> - 23.09.6-9
+- Reduce number of DHCP responder flows for LSPs
+[Upstream: faeb96968492a92e40171eb4eeb8ff4b3c44fde6]
 
-* Mon Aug 19 2024 Numan Siddique <numans@ovn.org> - 23.09.4-29
-- tests: Skip "IPv6 switching - megaflow check" if scapy is not installed.
-[Upstream: caa6dc96d8addd7dfb89ff0def1f7c04e69beb50]
+* Tue Nov 12 2024 Aleksandr Smirnov <AleksSmirnov@k2.cloud> - 23.09.6-8
+- northd: Populate additional-chassis to HA group.
+[Upstream: c51bf57aff5a841fa1cf946d71f97c874bd55f5c]
 
-* Fri Aug 16 2024 Numan Siddique <numans@ovn.org> - 23.09.4-28
-- Reply only for the multicast ND solicitations. (#FDP-728)
-[Upstream: 6b6bfd53dd10fff1925c7f5b3658b689794c8ab9]
+* Fri Nov 08 2024 Numan Siddique <numans@ovn.org> - 23.09.6-7
+- Fix load balanced hairpin traffic for fragmented packets. (#FDP-905)
+[Upstream: 41a940bc1dc623f37b6c01cf72284ca4a9d22675]
 
-* Fri Aug 16 2024 Mark Michelson <mmichels@redhat.com> - 23.09.4-27
-- Prepare for 23.09.6.
-[Upstream: 3b523c8136099f46d8fe82ff2389d7ad733d77fc]
+* Tue Nov 05 2024 Xavier Simonart <xsimonar@redhat.com> - 23.09.6-6
+- Revert "controller: Properly handle localnet flows in I+P.". (#FDP-926)
+[Upstream: ef7e0f13ec62836beaff7ab77ed0b06ba5a74271]
 
-* Fri Aug 16 2024 Mark Michelson <mmichels@redhat.com> - 23.09.4-26
-- Set release date for 23.09.5.
-[Upstream: 6582276862c7c1b7bbf879f0af0ce350a9253a78]
+* Tue Oct 29 2024 Naveen Yerramneni <naveen.yerramneni@nutanix.com> - 23.09.6-5
+- controller: Fix "use after free" issue in statctrl_run().
+[Upstream: 60bbdb1ddcfaf62836749bcfc7e7a0fc5ae42e77]
 
-* Wed Aug 14 2024 Xavier Simonart <xsimonar@redhat.com> - 23.09.4-25
-- ci: Add nftables to containers.
-[Upstream: 23b86e41ab8c91b10b9e187a1ebfef8f41ec0fe5]
-
-* Wed Aug 14 2024 Xavier Simonart <xsimonar@redhat.com> - 23.09.4-24
-- tests: Skip some tests if nft not installed.
-[Upstream: e43b9140e5f8f02cf86e06d69ed9c0df5d01989a]
-
-* Mon Aug 12 2024 Rosemarie O'Riorden <roriorden@redhat.com> - 23.09.4-23
-- northd: Clean up SB MAC bindings for deleted ports. (#FDP-723)
-[Upstream: 4a98b76fe4dec6029002b7c67c91a8120583006d]
-
-* Mon Aug 12 2024 Ales Musil <amusil@redhat.com> - 23.09.4-22
-- controller: Make sure the meter and group tables are initialized.
-[Upstream: 563f0b7d2a70f903f43679b18b025e10572c3332]
-
-* Fri Aug 09 2024 Dumitru Ceara <dceara@redhat.com> - 23.09.4-21
-- ci: ovn-kubernetes: Move to stable release-1.0 branch. (#FDP-61)
-[Upstream: 8e4f3ff204db3a577306f0455e2de99662d284b0]
-
-* Fri Aug 09 2024 Ilya Maximets <i.maximets@ovn.org> - 23.09.4-20
-- logical-fields: Add missing multicast matches for MLD and IGMP. (#FDP-728)
-[Upstream: ea584fd60936997cd15f2d9d3340d62c1f3b5ace]
-
-* Mon Jul 22 2024 zhangqiang45 <zhangqiang45@lenovo.com> - 23.09.4-19
-- northd: Fix issues for Forwarding_Group.
-[Upstream: 3cbd4d8e1f3c699bc378e0cab6ae980cef8725cf]
-
-* Fri Jul 19 2024 Vladislav Odintsov <odivlad@gmail.com> - 23.09.4-18
-- tests: Fix ssl-ciphers RO sb test with old openssl.
-[Upstream: aa4cd0cdd0df5d4dd202bf089f7ff6db58732a9d]
-
-* Tue Jun 25 2024 Ales Musil <amusil@redhat.com> - 23.09.4-17
-- ci: Move common build steps into script.
-[Upstream: dca6e187d6e63c6f37111aeddb05517886481751]
-
-* Tue Jun 18 2024 Dumitru Ceara <dceara@redhat.com> - 23.09.4-16
-- northd: ic: Remove unused function and fix unit test.
-[Upstream: 83c2238cbf41f6600fe024ce1df58c9800299bd6]
-
-* Tue Jun 18 2024 Dumitru Ceara <dceara@redhat.com> - 23.09.4-15
-- Revert "northd: Don't skip transit switch LSP when creating mcast groups." (#FDP-656)
-[Upstream: 5f0809be565713d3634a6c663e122c0bfb5dff92]
-
-* Tue Jun 18 2024 Dumitru Ceara <dceara@redhat.com> - 23.09.4-14
-- Revert "ovn-ic: Avoid igmp/mld traffic flooding."
-[Upstream: 848b17e907a6d8d333c8d995994d524951ad0efd]
-
-* Tue Jun 18 2024 Dumitru Ceara <dceara@redhat.com> - 23.09.4-13
-- Revert "IC: Tansit switch don't flood mcast traffic to router ports if matches igmp group."
-[Upstream: dc62643b9cb2eaa3e91bd8df4588d0b8e2aad16c]
-
-* Mon Jun 17 2024 Shibir Basak <shibir.basak@nutanix.com> - 23.09.4-12
-- controller: Send RARP/GARP for VIF post link state is up.
-[Upstream: 0539de39078ee018fe5a6962d6f2950cec0860fb]
-
-* Wed Jun 12 2024 Vladislav Odintsov <odivlad@gmail.com> - 23.09.4-11
-- controller: Store src_mac, src_ip in svc_monitor struct.
-[Upstream: d20498c4ef621934f0fb3a416c032313f29c6688]
-
-* Tue Jun 11 2024 Naveen Yerramneni <naveen.yerramneni@nutanix.com> - 23.09.4-10
-- controller: Fix issue with ct_commit encode.
-[Upstream: 24e0e2dc3bcac752480c958afd0d23420be3b5d4]
-
-* Fri Jun 07 2024 Lorenzo Bianconi <lorenzo.bianconi@redhat.com> - 23.09.4-9
-- northd: Skip arp-proxy flows if the lsp is a router port. (#FDP-96)
-[Upstream: cf6cd0f579495906ac189b4b054eb5d5276eda20]
-
-* Wed Jun 05 2024 Ales Musil <amusil@redhat.com> - 23.09.4-8
-- ovn-controller: Initialize bitmap to zero.
-[Upstream: 76d7a30f6652c9da81c81178ca5eddbf24d81323]
-
-* Wed May 29 2024 Xavier Simonart <xsimonar@redhat.com> - 23.09.4-7
-- lflow: Add missing sample flow.
-[Upstream: fb8b58913f5275563d8f80ea3658d8c5dfe55d03]
-
-* Wed May 15 2024 Ales Musil <amusil@redhat.com> - 23.09.4-6
-- controller: Avoid use after free in LB I-P. (#FDP-610)
-[Upstream: a8b1a53244ef885f840be848ae99bf4e406a96ff]
-
-* Tue May 14 2024 Xavier Simonart <xsimonar@redhat.com> - 23.09.4-5
-- northd, ic: Fix handling of ovn-appctl resume.
-[Upstream: d929ea791822c502989a688a1687fbbc6950d92f]
-
-* Fri May 10 2024 Mark Michelson <mmichels@redhat.com> - 23.09.4-4
-- Prepare for 23.09.5.
-[Upstream: d70ff69318f4ef4553ee1da32345d5243525b698]
+* Fri Oct 18 2024 Mark Michelson <mmichels@redhat.com> - 23.09.6-4
+- Prepare for 23.09.7.
+[Upstream: 6bd4f29270f0d4d861120c241e8774a5b00ae8a3]
 
