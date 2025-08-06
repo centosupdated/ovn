@@ -1,0 +1,2844 @@
+diff --git a/.github/workflows/ovn-fake-multinode-tests.yml b/.github/workflows/ovn-fake-multinode-tests.yml
+index 73d10d5a7..4c60a8d79 100644
+--- a/.github/workflows/ovn-fake-multinode-tests.yml
++++ b/.github/workflows/ovn-fake-multinode-tests.yml
+@@ -200,7 +200,7 @@ jobs:
+ 
+     - name: Run fake-multinode system tests
+       run: |
+-        if ! sudo make check-multinode TESTSUITEFLAGS="${{ matrix.cfg.testsuiteflags }}"; then
++        if ! sudo -E make check-multinode TESTSUITEFLAGS="${{ matrix.cfg.testsuiteflags }}"; then
+           sudo podman exec -it ovn-central-az1-1 ovn-nbctl show || :
+           sudo podman exec -it ovn-central-az1-1 ovn-sbctl show || :
+           sudo podman exec -it ovn-chassis-1 ovs-vsctl show || :
+diff --git a/.github/workflows/test.yml b/.github/workflows/test.yml
+index fed75e1d1..a4f695044 100644
+--- a/.github/workflows/test.yml
++++ b/.github/workflows/test.yml
+@@ -111,13 +111,17 @@ jobs:
+         - { compiler: gcc, testsuite: test, libs: -ljemalloc, test_range: "301-600" }
+         - { compiler: gcc, testsuite: test, libs: -ljemalloc, test_range: "601-", unstable: unstable }
+         - { compiler: gcc, testsuite: system-test-dpdk, dpdk: dpdk, test_range: "-100" }
+-        - { compiler: gcc, testsuite: system-test-dpdk, dpdk: dpdk, test_range: "101-", unstable: unstable }
++        - { compiler: gcc, testsuite: system-test-dpdk, dpdk: dpdk, test_range: "101-200" }
++        - { compiler: gcc, testsuite: system-test-dpdk, dpdk: dpdk, test_range: "201-", unstable: unstable }
+         - { compiler: gcc, testsuite: system-test-userspace, test_range: "-100" }
+-        - { compiler: gcc, testsuite: system-test-userspace, test_range: "101-", unstable: unstable }
++        - { compiler: gcc, testsuite: system-test-userspace, test_range: "101-200" }
++        - { compiler: gcc, testsuite: system-test-userspace, test_range: "201-", unstable: unstable }
+         - { compiler: gcc, testsuite: system-test, test_range: "-100" }
+-        - { compiler: gcc, testsuite: system-test, test_range: "101-", unstable: unstable }
++        - { compiler: gcc, testsuite: system-test, test_range: "101-200" }
++        - { compiler: gcc, testsuite: system-test, test_range: "201-", unstable: unstable }
+         - { compiler: clang, testsuite: system-test, sanitizers: sanitizers, test_range: "-100" }
+-        - { compiler: clang, testsuite: system-test, sanitizers: sanitizers, test_range: "101-", unstable: unstable }
++        - { compiler: clang, testsuite: system-test, sanitizers: sanitizers, test_range: "101-200" }
++        - { compiler: clang, testsuite: system-test, sanitizers: sanitizers, test_range: "201-", unstable: unstable }
+         - { arch: x86, compiler: gcc, opts: --disable-ssl }
+ 
+     steps:
+diff --git a/NEWS b/NEWS
+index 94ea13a6e..935e55f9a 100644
+--- a/NEWS
++++ b/NEWS
+@@ -1,3 +1,11 @@
++OVN v25.03.2 - xx xxx xxxx
++--------------------------
++   - Dynamic Routing:
++     * Add the option "dynamic-routing-redistribute-local-only" to Logical
++       Routers and Logical Router Ports which refines the way in which
++       chassis-specific Advertised_Routes (e.g., for NAT and LB IPs) are
++       advertised.
++
+ OVN v25.03.1 - 13 Jun 2025
+ --------------------------
+   - Bug fixes
+diff --git a/configure.ac b/configure.ac
+index 2e15ba642..65e8a3cd7 100644
+--- a/configure.ac
++++ b/configure.ac
+@@ -13,7 +13,7 @@
+ # limitations under the License.
+ 
+ AC_PREREQ(2.63)
+-AC_INIT(ovn, 25.03.1, bugs@openvswitch.org)
++AC_INIT(ovn, 25.03.2, bugs@openvswitch.org)
+ AC_CONFIG_MACRO_DIR([m4])
+ AC_CONFIG_AUX_DIR([build-aux])
+ AC_CONFIG_HEADERS([config.h])
+diff --git a/controller/binding.c b/controller/binding.c
+index 8d0ce546f..2217080b4 100644
+--- a/controller/binding.c
++++ b/controller/binding.c
+@@ -191,6 +191,20 @@ destroy_qos_map(struct hmap *qos_map)
+     hmap_destroy(qos_map);
+ }
+ 
++static bool
++is_qos_iface(const struct ovsrec_interface *iface)
++{
++    if (smap_get_bool(&iface->external_ids, "ovn-egress-iface", false)) {
++        return true;
++    }
++
++    if (!iface->type[0] || !strcmp(iface->type, "system")) {
++        return true;
++    }
++
++    return false;
++}
++
+ static const struct ovsrec_interface *
+ get_qos_egress_port_interface(struct shash *bridge_mappings,
+                               const struct ovsrec_port **pport,
+@@ -211,9 +225,7 @@ get_qos_egress_port_interface(struct shash *bridge_mappings,
+                 continue;
+             }
+ 
+-            if (smap_get_bool(&iface->external_ids,
+-                              "ovn-egress-iface", false) ||
+-                !strcmp(iface->type, "")) {
++            if (is_qos_iface(iface)) {
+                 *pport = port;
+                 return iface;
+             }
+diff --git a/controller/if-status.c b/controller/if-status.c
+index dc7b66ee2..32b6064ba 100644
+--- a/controller/if-status.c
++++ b/controller/if-status.c
+@@ -428,10 +428,9 @@ if_status_handle_claims(struct if_status_mgr *mgr,
+                         struct local_binding_data *binding_data,
+                         const struct sbrec_chassis *chassis_rec,
+                         struct hmap *tracked_datapath,
+-                        const struct sbrec_port_binding_table *pb_table,
+-                        bool sb_readonly)
++                        const struct sbrec_port_binding_table *pb_table)
+ {
+-    if (!binding_data || sb_readonly) {
++    if (!binding_data) {
+         return false;
+     }
+ 
+diff --git a/controller/if-status.h b/controller/if-status.h
+index eb91b62fd..d4f972355 100644
+--- a/controller/if-status.h
++++ b/controller/if-status.h
+@@ -58,8 +58,7 @@ bool if_status_handle_claims(struct if_status_mgr *mgr,
+                              struct local_binding_data *binding_data,
+                              const struct sbrec_chassis *chassis_rec,
+                              struct hmap *tracked_datapath,
+-                             const struct sbrec_port_binding_table *pb_table,
+-                             bool sb_readonly);
++                             const struct sbrec_port_binding_table *pb_table);
+ void if_status_mgr_remove_ovn_installed(struct if_status_mgr *mgr,
+                                     const struct ovsrec_interface *iface_rec);
+ uint16_t if_status_mgr_iface_get_mtu(const struct if_status_mgr *mgr,
+diff --git a/controller/ovn-controller.c b/controller/ovn-controller.c
+index 9ece301e7..9a21069e7 100644
+--- a/controller/ovn-controller.c
++++ b/controller/ovn-controller.c
+@@ -1622,15 +1622,12 @@ runtime_data_sb_ro_handler(struct engine_node *node, void *data)
+     }
+     if (chassis) {
+         struct ed_type_runtime_data *rt_data = data;
+-        bool sb_readonly = !engine_get_context()->ovnsb_idl_txn;
+         struct controller_engine_ctx *ctrl_ctx =
+             engine_get_context()->client_ctx;
+ 
+-        if (if_status_handle_claims(ctrl_ctx->if_mgr,
+-                                    &rt_data->lbinding_data,
+-                                    chassis,
+-                                    &rt_data->tracked_dp_bindings,
+-                                    pb_table, sb_readonly)) {
++        if (if_status_handle_claims(ctrl_ctx->if_mgr, &rt_data->lbinding_data,
++                                    chassis, &rt_data->tracked_dp_bindings,
++                                    pb_table)) {
+             engine_set_node_state(node, EN_UPDATED);
+             rt_data->tracked = true;
+         }
+@@ -5278,6 +5275,9 @@ route_sb_advertised_route_data_handler(struct engine_node *node, void *data)
+ struct ed_type_route_exchange {
+     /* We need the idl to check if the Learned_Route table exists. */
+     struct ovsdb_idl *sb_idl;
++    /* Set to true when SB is readonly and we have routes that need
++     * to be inserted into SB. */
++    bool sb_changes_pending;
+ };
+ 
+ static void
+@@ -5311,7 +5311,9 @@ en_route_exchange_run(struct engine_node *node, void *data)
+         .sbrec_port_binding_by_name = sbrec_port_binding_by_name,
+         .announce_routes = &route_data->announce_routes,
+     };
+-    struct route_exchange_ctx_out r_ctx_out = {};
++    struct route_exchange_ctx_out r_ctx_out = {
++        .sb_changes_pending = false,
++    };
+ 
+     hmap_init(&r_ctx_out.route_table_watches);
+ 
+@@ -5321,9 +5323,22 @@ en_route_exchange_run(struct engine_node *node, void *data)
+     route_table_watch_request_cleanup(&r_ctx_out.route_table_watches);
+     hmap_destroy(&r_ctx_out.route_table_watches);
+ 
++    re->sb_changes_pending = r_ctx_out.sb_changes_pending;
++
+     engine_set_node_state(node, EN_UPDATED);
+ }
+ 
++static bool
++route_exchange_sb_ro_handler(struct engine_node *node OVS_UNUSED, void *data)
++{
++    struct ed_type_route_exchange *re = data;
++    if (re->sb_changes_pending) {
++        return false;
++    }
++
++    return true;
++}
++
+ 
+ static void *
+ en_route_exchange_init(struct engine_node *node OVS_UNUSED,
+@@ -5751,6 +5766,8 @@ main(int argc, char *argv[])
+                      engine_noop_handler);
+     engine_add_input(&en_route_exchange, &en_route_table_notify, NULL);
+     engine_add_input(&en_route_exchange, &en_route_exchange_status, NULL);
++    engine_add_input(&en_route_exchange, &en_sb_ro,
++                     route_exchange_sb_ro_handler);
+ 
+     engine_add_input(&en_addr_sets, &en_sb_address_set,
+                      addr_sets_sb_address_set_handler);
+@@ -6640,9 +6657,6 @@ loop_done:
+         }
+     }
+ 
+-    engine_set_context(NULL);
+-    engine_cleanup();
+-
+     /* It's time to exit.  Clean up the databases if we are not restarting */
+     if (!exit_args.restart) {
+         bool done = !ovsdb_idl_has_ever_connected(ovnsb_idl_loop.idl);
+@@ -6712,15 +6726,21 @@ loop_done:
+         route_exchange_cleanup_vrfs();
+     }
+ 
++    /* The engine cleanup should happen only after threads have been
++     * destroyed and joined in case they are accessing engine data. */
++    pinctrl_destroy();
++    statctrl_destroy();
++
++    engine_set_context(NULL);
++    engine_cleanup();
++
+     free(ovn_version);
+     lflow_destroy();
+     ofctrl_destroy();
+-    pinctrl_destroy();
+     binding_destroy();
+     patch_destroy();
+     mirror_destroy();
+     encaps_destroy();
+-    statctrl_destroy();
+     if_status_mgr_destroy(if_mgr);
+     shash_destroy(&vif_plug_deleted_iface_ids);
+     shash_destroy(&vif_plug_changed_iface_ids);
+diff --git a/controller/route-exchange-netlink.c b/controller/route-exchange-netlink.c
+index e34844d89..65ff05cad 100644
+--- a/controller/route-exchange-netlink.c
++++ b/controller/route-exchange-netlink.c
+@@ -36,6 +36,7 @@
+ 
+ VLOG_DEFINE_THIS_MODULE(route_exchange_netlink);
+ 
++#define NETNL_REQ_BUFFER_SIZE 128
+ #define TABLE_ID_VALID(table_id) (table_id != RT_TABLE_UNSPEC &&              \
+                                   table_id != RT_TABLE_COMPAT &&              \
+                                   table_id != RT_TABLE_DEFAULT &&             \
+@@ -56,10 +57,12 @@ re_nl_create_vrf(const char *ifname, uint32_t table_id)
+ 
+     size_t linkinfo_off, infodata_off;
+     struct ifinfomsg *ifinfo;
+-    struct ofpbuf request;
+     int err;
+ 
+-    ofpbuf_init(&request, 0);
++    struct ofpbuf request;
++    uint8_t request_stub[NETNL_REQ_BUFFER_SIZE];
++    ofpbuf_use_stub(&request, request_stub, sizeof(request_stub));
++
+     nl_msg_put_nlmsghdr(&request, 0, RTM_NEWLINK,
+                         NLM_F_REQUEST | NLM_F_ACK | NLM_F_CREATE | NLM_F_EXCL);
+     ifinfo = ofpbuf_put_zeros(&request, sizeof *ifinfo);
+@@ -83,10 +86,12 @@ int
+ re_nl_delete_vrf(const char *ifname)
+ {
+     struct ifinfomsg *ifinfo;
+-    struct ofpbuf request;
+     int err;
+ 
+-    ofpbuf_init(&request, 0);
++    struct ofpbuf request;
++    uint8_t request_stub[NETNL_REQ_BUFFER_SIZE];
++    ofpbuf_use_stub(&request, request_stub, sizeof(request_stub));
++
+     nl_msg_put_nlmsghdr(&request, 0, RTM_DELLINK, NLM_F_REQUEST | NLM_F_ACK);
+     ifinfo = ofpbuf_put_zeros(&request, sizeof *ifinfo);
+     nl_msg_put_string(&request, IFLA_IFNAME, ifname);
+@@ -103,13 +108,15 @@ modify_route(uint32_t type, uint32_t flags_arg, uint32_t table_id,
+ {
+     uint32_t flags = NLM_F_REQUEST | NLM_F_ACK;
+     bool is_ipv4 = IN6_IS_ADDR_V4MAPPED(dst);
+-    struct ofpbuf request;
+     struct rtmsg *rt;
+     int err;
+ 
+     flags |= flags_arg;
+ 
+-    ofpbuf_init(&request, 0);
++    struct ofpbuf request;
++    uint8_t request_stub[NETNL_REQ_BUFFER_SIZE];
++    ofpbuf_use_stub(&request, request_stub, sizeof(request_stub));
++
+     nl_msg_put_nlmsghdr(&request, 0, type, flags);
+     rt = ofpbuf_put_zeros(&request, sizeof *rt);
+     rt->rtm_family = is_ipv4 ? AF_INET : AF_INET6;
+diff --git a/controller/route-exchange.c b/controller/route-exchange.c
+index 189e48d80..a59e93cf0 100644
+--- a/controller/route-exchange.c
++++ b/controller/route-exchange.c
+@@ -137,7 +137,8 @@ sb_sync_learned_routes(const struct ovs_list *learned_routes,
+                        const struct smap *bound_ports,
+                        struct ovsdb_idl_txn *ovnsb_idl_txn,
+                        struct ovsdb_idl_index *sbrec_port_binding_by_name,
+-                       struct ovsdb_idl_index *sbrec_learned_route_by_datapath)
++                       struct ovsdb_idl_index *sbrec_learned_route_by_datapath,
++                       bool *sb_changes_pending)
+ {
+     struct hmap sync_routes = HMAP_INITIALIZER(&sync_routes);
+     const struct sbrec_learned_route *sb_route;
+@@ -186,6 +187,10 @@ sb_sync_learned_routes(const struct ovs_list *learned_routes,
+                 hmap_remove(&sync_routes, &route_e->hmap_node);
+                 free(route_e);
+             } else {
++                if (!ovnsb_idl_txn) {
++                    *sb_changes_pending = true;
++                    continue;
++                }
+                 sb_route = sbrec_learned_route_insert(ovnsb_idl_txn);
+                 sbrec_learned_route_set_datapath(sb_route, datapath);
+                 sbrec_learned_route_set_logical_port(sb_route, logical_port);
+@@ -268,7 +273,8 @@ route_exchange_run(const struct route_exchange_ctx_in *r_ctx_in,
+         sb_sync_learned_routes(&received_routes, ad->db,
+                                &ad->bound_ports, r_ctx_in->ovnsb_idl_txn,
+                                r_ctx_in->sbrec_port_binding_by_name,
+-                               r_ctx_in->sbrec_learned_route_by_datapath);
++                               r_ctx_in->sbrec_learned_route_by_datapath,
++                               &r_ctx_out->sb_changes_pending);
+ 
+         route_table_add_watch_request(&r_ctx_out->route_table_watches,
+                                       table_id);
+@@ -296,7 +302,7 @@ route_exchange_run(const struct route_exchange_ctx_in *r_ctx_in,
+     SSET_FOR_EACH_SAFE (vrf_name, &old_maintained_vrfs) {
+         if (!sset_contains(&_maintained_vrfs, vrf_name)) {
+             error = re_nl_delete_vrf(vrf_name);
+-            if (error) {
++            if (error && error != ENODEV) {
+                 /* If netlink transaction fails, we will retry next time. */
+                 sset_add(&_maintained_vrfs, vrf_name);
+                 SET_ROUTE_EXCHANGE_NL_STATUS(error);
+diff --git a/controller/route-exchange.h b/controller/route-exchange.h
+index 87cac5808..e3791c331 100644
+--- a/controller/route-exchange.h
++++ b/controller/route-exchange.h
+@@ -31,6 +31,7 @@ struct route_exchange_ctx_in {
+ 
+ struct route_exchange_ctx_out {
+     struct hmap route_table_watches;
++    bool sb_changes_pending;
+ };
+ 
+ void route_exchange_run(const struct route_exchange_ctx_in *,
+diff --git a/controller/route-table-notify.c b/controller/route-table-notify.c
+index 9f66a645a..a052a7e8d 100644
+--- a/controller/route-table-notify.c
++++ b/controller/route-table-notify.c
+@@ -134,6 +134,13 @@ find_watch_entry(uint32_t table_id)
+ static void
+ route_table_change(const void *change_, void *aux OVS_UNUSED)
+ {
++    /* We currently track whether at least one recent route table change
++     * was detected.  If that's the case already there's no need to
++     * continue. */
++    if (any_route_table_changed) {
++        return;
++    }
++
+     const struct route_table_msg *change = change_;
+     if (change && change->rd.rtm_protocol != RTPROT_OVN) {
+         if (find_watch_entry(change->rd.rta_table_id)) {
+diff --git a/controller/route.c b/controller/route.c
+index ebb44ab53..68adaeae2 100644
+--- a/controller/route.c
++++ b/controller/route.c
+@@ -255,6 +255,10 @@ route_run(struct route_ctx_in *r_ctx_in,
+ 
+         unsigned int priority = PRIORITY_DEFAULT;
+         if (route->tracked_port) {
++            bool redistribute_local_bound_only =
++                smap_get_bool(&route->logical_port->options,
++                              "dynamic-routing-redistribute-local-only",
++                              false);
+             if (lport_is_local(r_ctx_in->sbrec_port_binding_by_name,
+                                r_ctx_in->chassis,
+                                r_ctx_in->active_tunnels,
+@@ -265,6 +269,11 @@ route_run(struct route_ctx_in *r_ctx_in,
+             } else {
+                 sset_add(r_ctx_out->tracked_ports_remote,
+                          route->tracked_port->logical_port);
++                if (redistribute_local_bound_only) {
++                    /* We're not advertising routes whose 'tracked_port' is
++                     * not local, skip this route. */
++                    continue;
++                }
+             }
+         }
+ 
+diff --git a/debian/changelog b/debian/changelog
+index d13a32714..2215a0aaa 100644
+--- a/debian/changelog
++++ b/debian/changelog
+@@ -1,3 +1,9 @@
++ovn (25.03.2-1) unstable; urgency=low
++   [ OVN team ]
++   * New upstream version
++
++ -- OVN team <dev@openvswitch.org>  Fri, 13 Jun 2025 13:09:47 -0400
++
+ ovn (25.03.1-1) unstable; urgency=low
+    [ OVN team ]
+    * New upstream version
+diff --git a/include/ovn/logical-fields.h b/include/ovn/logical-fields.h
+index fd02fba71..c1bb8fae8 100644
+--- a/include/ovn/logical-fields.h
++++ b/include/ovn/logical-fields.h
+@@ -59,9 +59,9 @@ enum ovn_controller_event {
+ #define MFF_LOG_LB_AFF_MATCH_IP6_ADDR       MFF_XXREG1
+ #define MFF_LOG_LB_AFF_MATCH_PORT           MFF_REG2
+ 
+-#define MFF_LOG_CT_ORIG_NW_DST_ADDR         MFF_REG1   /* REG_ORIG_DIP_IPV4 */
+-#define MFF_LOG_CT_ORIG_IP6_DST_ADDR        MFF_XXREG1 /* REG_ORIG_DIP_IPV6 */
+-#define MFF_LOG_CT_ORIG_TP_DST_PORT         MFF_REG2   /* REG_ORIG_TP_DPORT
++#define MFF_LOG_CT_ORIG_NW_DST_ADDR         MFF_REG4   /* REG_LB_IPV4 */
++#define MFF_LOG_CT_ORIG_IP6_DST_ADDR        MFF_XXREG1 /* REG_LB_IPV6 */
++#define MFF_LOG_CT_ORIG_TP_DST_PORT         MFF_REG2   /* REG_LB_PORT
+                                                         * (bits 0..15). */
+ #define MFF_LOG_CT_SAVED_STATE              MFF_REG4   /* REG_CT_STATE
+                                                         * (bits 0..8). */
+diff --git a/lib/logical-fields.c b/lib/logical-fields.c
+index db2d08ada..351f7a858 100644
+--- a/lib/logical-fields.c
++++ b/lib/logical-fields.c
+@@ -262,8 +262,12 @@ ovn_init_symtab(struct shash *symtab)
+ 
+     /* Predefined IPv6 multicast groups (RFC 4291, 2.7.1). */
+     expr_symtab_add_predicate(symtab, "ip6.mcast_rsvd",
+-                              "ip6.dst[116..127] == 0xff0 && "
+-                              "ip6.dst[0..111] == 0x0");
++                              "ip6.dst == { "
++                                  "ff00::0, ff01::0, ff02::0, ff03::0, "
++                                  "ff04::0, ff05::0, ff06::0, ff07::0, "
++                                  "ff08::0, ff09::0, ff0a::0, ff0b::0, "
++                                  "ff0c::0, ff0d::0, ff0e::0, ff0f::0 "
++                               "}");
+     expr_symtab_add_predicate(symtab, "ip6.mcast_all_nodes",
+                               "ip6.dst == ff01::1 || ip6.dst == ff02::1");
+     expr_symtab_add_predicate(symtab, "ip6.mcast_all_rtrs",
+diff --git a/northd/en-advertised-route-sync.c b/northd/en-advertised-route-sync.c
+index ff808ef7a..b37d4c926 100644
+--- a/northd/en-advertised-route-sync.c
++++ b/northd/en-advertised-route-sync.c
+@@ -127,7 +127,6 @@ static void
+ advertised_route_table_sync(
+     struct ovsdb_idl_txn *ovnsb_txn,
+     const struct sbrec_advertised_route_table *sbrec_advertised_route_table,
+-    const struct lr_stateful_table *lr_stateful_table,
+     const struct hmap *routes,
+     const struct hmap *dynamic_routes,
+     struct advertised_route_sync_data *data);
+@@ -245,14 +244,11 @@ en_advertised_route_sync_run(struct engine_node *node, void *data OVS_UNUSED)
+     const struct engine_context *eng_ctx = engine_get_context();
+     const struct sbrec_advertised_route_table *sbrec_advertised_route_table =
+         EN_OVSDB_GET(engine_get_input("SB_advertised_route", node));
+-    struct ed_type_lr_stateful *lr_stateful_data =
+-        engine_get_input_data("lr_stateful", node);
+ 
+     stopwatch_start(ADVERTISED_ROUTE_SYNC_RUN_STOPWATCH_NAME, time_msec());
+ 
+     advertised_route_table_sync(eng_ctx->ovnsb_idl_txn,
+                                 sbrec_advertised_route_table,
+-                                &lr_stateful_data->table,
+                                 &routes_data->parsed_routes,
+                                 &dynamic_routes_data->routes,
+                                 routes_sync_data);
+@@ -569,40 +565,10 @@ publish_lport_addresses(struct hmap *sync_routes,
+     }
+ }
+ 
+-/* Collect all IP addresses connected via this LRP. */
+-static void
+-publish_host_routes_lrp(struct hmap *sync_routes,
+-                        const struct lr_stateful_table *lr_stateful_table,
+-                        const struct ovn_datapath *advertising_od,
+-                        const struct ovn_port *advertising_op,
+-                        struct advertised_route_sync_data *data,
+-                        const struct ovn_port *lrp)
+-{
+-    /* This is a LSP connected to an LRP */
+-    const struct lport_addresses *addresses = &lrp->lrp_networks;
+-    publish_lport_addresses(sync_routes, advertising_od,
+-                            advertising_op, addresses, lrp);
+-
+-    const struct lr_stateful_record *lr_stateful_rec;
+-    lr_stateful_rec =
+-        lr_stateful_table_find_by_index(lr_stateful_table, lrp->od->index);
+-    /* We also need to track this LR as we need to recompute when
+-     * any of its IPs change. */
+-    uuidset_insert(&data->nb_lr, &lr_stateful_rec->nbr_uuid);
+-    struct ovn_port_routable_addresses addrs =
+-        get_op_addresses(lrp, lr_stateful_rec, false);
+-    for (size_t i = 0; i < addrs.n_addrs; i++) {
+-        publish_lport_addresses(sync_routes, advertising_od,
+-                                advertising_op, &addrs.laddrs[i], lrp);
+-    }
+-    destroy_routable_addresses(&addrs);
+-}
+-
+ /* Collect all IP addresses connected to the out_port of a route.
+  * This traverses all LSPs on the LS connected to the out_port. */
+ static void
+ publish_host_routes(struct hmap *sync_routes,
+-                    const struct lr_stateful_table *lr_stateful_table,
+                     const struct ovn_datapath *advertising_od,
+                     const struct ovn_port *advertising_op,
+                     struct advertised_route_sync_data *data)
+@@ -618,8 +584,9 @@ publish_host_routes(struct hmap *sync_routes,
+ 
+     if (peer_od->nbr) {
+         /* This is a LRP directly connected to another LRP. */
+-        publish_host_routes_lrp(sync_routes, lr_stateful_table, advertising_od,
+-                                advertising_op, data, advertising_op->peer);
++        const struct ovn_port *lrp = advertising_op->peer;
++        publish_lport_addresses(sync_routes, advertising_od,
++                                advertising_op, &lrp->lrp_networks, lrp);
+         return;
+     }
+ 
+@@ -631,9 +598,9 @@ publish_host_routes(struct hmap *sync_routes,
+     HMAP_FOR_EACH (port, dp_node, &peer_od->ports) {
+         if (port->peer && port->peer->nbrp) {
+             /* This is a LSP connected to an LRP */
+-            publish_host_routes_lrp(sync_routes, lr_stateful_table,
+-                                    advertising_od, advertising_op,
+-                                    data, port->peer);
++            const struct ovn_port *lrp = port->peer;
++            publish_lport_addresses(sync_routes, advertising_od,
++                                    advertising_op, &lrp->lrp_networks, lrp);
+         } else {
+             /* This is just a plain LSP */
+             for (size_t i = 0; i < port->n_lsp_addrs; i++) {
+@@ -693,7 +660,6 @@ should_advertise_route(const struct uuidset *host_route_lrps,
+  */
+ static bool
+ process_prereqs_advertise_route(
+-    const struct lr_stateful_table *lr_stateful_table,
+     struct advertised_route_sync_data *data,
+     struct uuidset *host_route_lrps,
+     struct hmap *sync_routes,
+@@ -710,8 +676,7 @@ process_prereqs_advertise_route(
+         if (drr_mode_CONNECTED_AS_HOST_is_set(drr)) {
+             const struct uuid *lrp_uuid = &advertising_op->nbrp->header_.uuid;
+             uuidset_insert(host_route_lrps, lrp_uuid);
+-            publish_host_routes(sync_routes, lr_stateful_table,
+-                                advertising_od, advertising_op,
++            publish_host_routes(sync_routes, advertising_od, advertising_op,
+                                 data);
+             return true;
+         }
+@@ -753,7 +718,6 @@ static void
+ advertised_route_table_sync(
+     struct ovsdb_idl_txn *ovnsb_txn,
+     const struct sbrec_advertised_route_table *sbrec_advertised_route_table,
+-    const struct lr_stateful_table *lr_stateful_table,
+     const struct hmap *routes,
+     const struct hmap *dynamic_routes,
+     struct advertised_route_sync_data *data)
+@@ -777,9 +741,9 @@ advertised_route_table_sync(
+             continue;
+         }
+ 
+-        if (process_prereqs_advertise_route(lr_stateful_table, data,
+-                                            &host_route_lrps, &sync_routes,
+-                                            route->od, route->out_port,
++        if (process_prereqs_advertise_route(data, &host_route_lrps,
++                                            &sync_routes, route->od,
++                                            route->out_port,
+                                             route->tracked_port,
+                                             route->source)) {
+             continue;
+@@ -799,14 +763,22 @@ advertised_route_table_sync(
+             continue;
+         }
+ 
+-        if (process_prereqs_advertise_route(lr_stateful_table, data,
+-                                            &host_route_lrps, &sync_routes,
+-                                            route_e->od, route_e->op,
+-                                            route_e->tracked_port,
++        if (process_prereqs_advertise_route(data, &host_route_lrps,
++                                            &sync_routes, route_e->od,
++                                            route_e->op, route_e->tracked_port,
+                                             route_e->source)) {
+             continue;
+         }
+ 
++        const struct sbrec_port_binding *tracked_pb =
++            route_e->tracked_port ? route_e->tracked_port->sb : NULL;
++        if (ar_entry_find(&sync_routes, route_e->od->sb, route_e->op->sb,
++                          route_e->ip_prefix, tracked_pb)) {
++            /* We could already have advertised route entry for LRP IP that
++             * corresponds to "snat" when "connected-as-host" is combined
++             * with "nat". Skip it. */
++            continue;
++        }
+         ar_entry_add(&sync_routes, route_e->od, route_e->op,
+                      route_e->ip_prefix, route_e->tracked_port,
+                      route_e->source);
+@@ -819,12 +791,17 @@ advertised_route_table_sync(
+         route_e = ar_entry_find(&sync_routes, sb_route->datapath,
+                                 sb_route->logical_port, sb_route->ip_prefix,
+                                 sb_route->tracked_port);
+-        if (route_e) {
+-          hmap_remove(&sync_routes, &route_e->hmap_node);
+-          ar_entry_free(route_e);
+-        } else {
+-          sbrec_advertised_route_delete(sb_route);
++        if (!route_e) {
++            sbrec_advertised_route_delete(sb_route);
++            continue;
+         }
++
++        if (route_e->tracked_port && !sb_route->tracked_port) {
++            sbrec_advertised_route_set_tracked_port(
++                sb_route, route_e->tracked_port->sb);
++        }
++        hmap_remove(&sync_routes, &route_e->hmap_node);
++        ar_entry_free(route_e);
+     }
+ 
+     HMAP_FOR_EACH_POP (route_e, hmap_node, &sync_routes) {
+diff --git a/northd/en-lflow.c b/northd/en-lflow.c
+index 1aac6bc74..dd8761ab1 100644
+--- a/northd/en-lflow.c
++++ b/northd/en-lflow.c
+@@ -180,7 +180,8 @@ lflow_lr_stateful_handler(struct engine_node *node, void *data)
+     struct ed_type_lr_stateful *lr_sful_data =
+         engine_get_input_data("lr_stateful", node);
+ 
+-    if (!lr_stateful_has_tracked_data(&lr_sful_data->trk_data)) {
++    if (!lr_stateful_has_tracked_data(&lr_sful_data->trk_data)
++        || lr_sful_data->trk_data.vip_nats_changed) {
+         return false;
+     }
+ 
+diff --git a/northd/en-lr-nat.c b/northd/en-lr-nat.c
+index 44009ca6f..3be659d9c 100644
+--- a/northd/en-lr-nat.c
++++ b/northd/en-lr-nat.c
+@@ -359,6 +359,10 @@ lr_nat_record_init(struct lr_nat_record *lrnat_rec,
+     lrnat_rec->nbr_uuid = od->nbr->header_.uuid;
+ 
+     shash_init(&lrnat_rec->snat_ips);
++    sset_init(&lrnat_rec->external_ips);
++    for (size_t i = 0; i < od->nbr->n_nat; i++) {
++        sset_add(&lrnat_rec->external_ips, od->nbr->nat[i]->external_ip);
++    }
+ 
+     sset_init(&lrnat_rec->external_macs);
+     lrnat_rec->has_distributed_nat = false;
+@@ -528,6 +532,7 @@ lr_nat_record_clear(struct lr_nat_record *lrnat_rec)
+     }
+ 
+     free(lrnat_rec->nat_entries);
++    sset_destroy(&lrnat_rec->external_ips);
+     sset_destroy(&lrnat_rec->external_macs);
+ }
+ 
+diff --git a/northd/en-lr-nat.h b/northd/en-lr-nat.h
+index a73933390..ab0a8e334 100644
+--- a/northd/en-lr-nat.h
++++ b/northd/en-lr-nat.h
+@@ -80,6 +80,9 @@ struct lr_nat_record {
+ 
+     bool has_distributed_nat;
+ 
++    /* Set of nat external ips on the router. */
++    struct sset external_ips;
++
+     /* Set of nat external macs on the router. */
+     struct sset external_macs;
+ 
+diff --git a/northd/en-lr-stateful.c b/northd/en-lr-stateful.c
+index f09691af6..7ffa4a690 100644
+--- a/northd/en-lr-stateful.c
++++ b/northd/en-lr-stateful.c
+@@ -82,6 +82,7 @@ static void remove_lrouter_lb_reachable_ips(struct lr_stateful_record *,
+                                             enum lb_neighbor_responder_mode,
+                                             const struct sset *lb_ips_v4,
+                                             const struct sset *lb_ips_v6);
++static bool lr_stateful_rebuild_vip_nats(struct lr_stateful_record *);
+ 
+ /* 'lr_stateful' engine node manages the NB logical router LB data.
+  */
+@@ -109,6 +110,7 @@ en_lr_stateful_clear_tracked_data(void *data_)
+     struct ed_type_lr_stateful *data = data_;
+ 
+     hmapx_clear(&data->trk_data.crupdated);
++    data->trk_data.vip_nats_changed = false;
+ }
+ 
+ void
+@@ -196,6 +198,10 @@ lr_stateful_lb_data_handler(struct engine_node *node, void *data_)
+ 
+             /* Add the lr_stateful_rec rec to the tracking data. */
+             hmapx_add(&data->trk_data.crupdated, lr_stateful_rec);
++
++            if (!sset_is_empty(&lr_stateful_rec->vip_nats)) {
++                data->trk_data.vip_nats_changed = true;
++            }
+             continue;
+         }
+ 
+@@ -313,6 +319,9 @@ lr_stateful_lb_data_handler(struct engine_node *node, void *data_)
+ 
+         HMAPX_FOR_EACH (hmapx_node, &data->trk_data.crupdated) {
+             struct lr_stateful_record *lr_stateful_rec = hmapx_node->data;
++            if (lr_stateful_rebuild_vip_nats(lr_stateful_rec)) {
++                data->trk_data.vip_nats_changed = true;
++            }
+             const struct ovn_datapath *od =
+                 ovn_datapaths_find_by_index(input_data.lr_datapaths,
+                                             lr_stateful_rec->lr_index);
+@@ -351,6 +360,13 @@ lr_stateful_lr_nat_handler(struct engine_node *node, void *data_)
+                 lr_stateful_record_create(&data->table, lrnat_rec, od,
+                                           input_data.lb_datapaths_map,
+                                           input_data.lbgrp_datapaths_map);
++            if (!sset_is_empty(&lr_stateful_rec->vip_nats)) {
++                data->trk_data.vip_nats_changed = true;
++            }
++        } else {
++            if (lr_stateful_rebuild_vip_nats(lr_stateful_rec)) {
++                data->trk_data.vip_nats_changed = true;
++            }
+         }
+ 
+         /* Add the lr_stateful_rec rec to the tracking data. */
+@@ -509,6 +525,11 @@ lr_stateful_record_create(struct lr_stateful_table *table,
+         build_lrouter_lb_reachable_ips(lr_stateful_rec, od, lb_dps->lb);
+     }
+ 
++    sset_init(&lr_stateful_rec->vip_nats);
++
++    if (nbr->n_nat) {
++        lr_stateful_rebuild_vip_nats(lr_stateful_rec);
++    }
+     lr_stateful_rec->has_lb_vip = od_has_lb_vip(od);
+ 
+     hmap_insert(&table->entries, &lr_stateful_rec->key_node,
+@@ -523,6 +544,7 @@ static void
+ lr_stateful_record_destroy(struct lr_stateful_record *lr_stateful_rec)
+ {
+     ovn_lb_ip_set_destroy(lr_stateful_rec->lb_ips);
++    sset_destroy(&lr_stateful_rec->vip_nats);
+     lflow_ref_destroy(lr_stateful_rec->lflow_ref);
+     free(lr_stateful_rec);
+ }
+@@ -637,3 +659,32 @@ remove_lrouter_lb_reachable_ips(struct lr_stateful_record *lr_stateful_rec,
+                              ip_address);
+     }
+ }
++
++static bool
++lr_stateful_rebuild_vip_nats(struct lr_stateful_record *lr_stateful_rec)
++{
++    struct sset old_vip_nats = SSET_INITIALIZER(&old_vip_nats);
++    sset_swap(&lr_stateful_rec->vip_nats, &old_vip_nats);
++
++    const char *external_ip;
++    SSET_FOR_EACH (external_ip, &lr_stateful_rec->lrnat_rec->external_ips) {
++        bool is_vip_nat = false;
++        if (addr_is_ipv6(external_ip)) {
++            is_vip_nat = sset_contains(&lr_stateful_rec->lb_ips->ips_v6,
++                                       external_ip);
++        } else {
++            is_vip_nat = sset_contains(&lr_stateful_rec->lb_ips->ips_v4,
++                                       external_ip);
++        }
++
++        if (is_vip_nat) {
++            sset_add(&lr_stateful_rec->vip_nats, external_ip);
++        }
++    }
++
++    bool vip_nats_changed = !sset_equals(&lr_stateful_rec->vip_nats,
++                                         &old_vip_nats);
++    sset_destroy(&old_vip_nats);
++
++    return vip_nats_changed;
++}
+diff --git a/northd/en-lr-stateful.h b/northd/en-lr-stateful.h
+index e15c61e57..4a07174c3 100644
+--- a/northd/en-lr-stateful.h
++++ b/northd/en-lr-stateful.h
+@@ -62,6 +62,9 @@ struct lr_stateful_record {
+     /* Load Balancer vIPs relevant for this datapath. */
+     struct ovn_lb_ip_set *lb_ips;
+ 
++    /* sset of vips which are also part of lr nats. */
++    struct sset vip_nats;
++
+     /* 'lflow_ref' is used to reference logical flows generated for
+      * this lr_stateful_record.
+      *
+@@ -104,6 +107,10 @@ struct lr_stateful_table {
+ struct lr_stateful_tracked_data {
+     /* Created or updated logical router with LB and/or NAT data. */
+     struct hmapx crupdated; /* Stores 'struct lr_stateful_record'. */
++
++    /* Indicates if any router's NATs changed which were also LB vips
++     * or vice versa. */
++    bool vip_nats_changed;
+ };
+ 
+ struct ed_type_lr_stateful {
+@@ -135,7 +142,7 @@ const struct lr_stateful_record *lr_stateful_table_find_by_index(
+ static inline bool
+ lr_stateful_has_tracked_data(struct lr_stateful_tracked_data *trk_data)
+ {
+-    return !hmapx_is_empty(&trk_data->crupdated);
++    return !hmapx_is_empty(&trk_data->crupdated) || trk_data->vip_nats_changed;
+ }
+ 
+ static inline bool
+diff --git a/northd/northd.c b/northd/northd.c
+index 269d5a2de..fdee7ad4e 100644
+--- a/northd/northd.c
++++ b/northd/northd.c
+@@ -4243,21 +4243,35 @@ sync_pb_for_lrp(struct ovn_port *op,
+         }
+     }
+ 
+-    if ((is_cr_port(op) || chassis_name) && op->od->dynamic_routing) {
+-        smap_add(&new, "dynamic-routing", "true");
+-        if (smap_get_bool(&op->nbrp->options,
+-                          "dynamic-routing-maintain-vrf", false)) {
+-            smap_add(&new, "dynamic-routing-maintain-vrf", "true");
+-        }
+-        const char *vrfname = smap_get(&op->od->nbr->options,
+-                                       "dynamic-routing-vrf-name");
+-        if (vrfname) {
+-            smap_add(&new, "dynamic-routing-vrf-name", vrfname);
++    if (op->od->dynamic_routing) {
++        if (is_cr_port(op) || chassis_name) {
++            smap_add(&new, "dynamic-routing", "true");
++            if (smap_get_bool(&op->nbrp->options,
++                              "dynamic-routing-maintain-vrf", false)) {
++                smap_add(&new, "dynamic-routing-maintain-vrf", "true");
++            }
++            const char *vrfname = smap_get(&op->od->nbr->options,
++                                           "dynamic-routing-vrf-name");
++            if (vrfname) {
++                smap_add(&new, "dynamic-routing-vrf-name", vrfname);
++            }
++            const char *portname = smap_get(&op->nbrp->options,
++                                            "dynamic-routing-port-name");
++            if (portname) {
++                smap_add(&new, "dynamic-routing-port-name", portname);
++            }
+         }
+-        const char *portname = smap_get(&op->nbrp->options,
+-                                        "dynamic-routing-port-name");
+-        if (portname) {
+-            smap_add(&new, "dynamic-routing-port-name", portname);
++
++        const char *redistribute_local_only_name =
++            "dynamic-routing-redistribute-local-only";
++        bool redistribute_local_only_val =
++            smap_get_bool(&op->nbrp->options,
++                          redistribute_local_only_name,
++                          smap_get_bool(&op->od->nbr->options,
++                                        redistribute_local_only_name,
++                                        false));
++        if (redistribute_local_only_val) {
++            smap_add(&new, redistribute_local_only_name, "true");
+         }
+     }
+ 
+@@ -12148,6 +12162,7 @@ build_lrouter_nat_flows_for_lb(
+     struct ds skip_snat_act = DS_EMPTY_INITIALIZER;
+     struct ds force_snat_act = DS_EMPTY_INITIALIZER;
+     struct ds undnat_match = DS_EMPTY_INITIALIZER;
++    struct ds unsnat_match = DS_EMPTY_INITIALIZER;
+     struct ds gw_redir_action = DS_EMPTY_INITIALIZER;
+ 
+     ds_clear(match);
+@@ -12193,6 +12208,13 @@ build_lrouter_nat_flows_for_lb(
+     /* Remove the trailing " || ". */
+     ds_truncate(&undnat_match, undnat_match.length - 4);
+ 
++    ds_put_format(&unsnat_match, "%s && %s.dst == %s && %s",
++                  ip_match, ip_match, lb_vip->vip_str, lb->proto);
++    if (lb_vip->port_str) {
++        ds_put_format(&unsnat_match, " && %s.dst == %s", lb->proto,
++                      lb_vip->port_str);
++    }
++
+     struct lrouter_nat_lb_flows_ctx ctx = {
+         .lb_vip = lb_vip,
+         .lb = lb,
+@@ -12261,6 +12283,23 @@ build_lrouter_nat_flows_for_lb(
+         if (lb->affinity_timeout) {
+             bitmap_set1(aff_dp_bitmap[type], index);
+         }
++
++        if (sset_contains(&lrnat_rec->external_ips, lb_vip->vip_str)) {
++            /* The load balancer vip is also present in the NAT entries.
++             * So add a high priority lflow to advance the the packet
++             * destined to the vip (and the vip port if defined)
++             * in the S_ROUTER_IN_UNSNAT stage.
++             * There seems to be an issue with ovs-vswitchd. When the new
++             * connection packet destined for the lb vip is received,
++             * it is dnat'ed in the S_ROUTER_IN_DNAT stage in the dnat
++             * conntrack zone. For the next packet, if it goes through
++             * unsnat stage, the conntrack flags are not set properly, and
++             * it doesn't hit the established state flows in
++             * S_ROUTER_IN_DNAT stage. */
++            ovn_lflow_add_with_hint(lflows, od, S_ROUTER_IN_UNSNAT, 120,
++                                    ds_cstr(&unsnat_match), "next;",
++                                    &lb->nlb->header_, lb_dps->lflow_ref);
++        }
+     }
+ 
+     for (size_t type = 0; type < LROUTER_NAT_LB_FLOW_MAX; type++) {
+@@ -12272,6 +12311,7 @@ build_lrouter_nat_flows_for_lb(
+                                    lr_datapaths, lb_dps->lflow_ref);
+     }
+ 
++    ds_destroy(&unsnat_match);
+     ds_destroy(&undnat_match);
+     ds_destroy(&skip_snat_act);
+     ds_destroy(&force_snat_act);
+@@ -16907,7 +16947,12 @@ build_lrouter_nat_defrag_and_lb(
+                                    stateless, lflow_ref);
+ 
+         /* ARP resolve for NAT IPs. */
+-        if (!od->is_gw_router) {
++        if (od->is_gw_router) {
++            /* Add the NAT external_ip to the nat_entries for
++             * gateway routers. This is required for adding load balancer
++             * flows.*/
++            sset_add(&nat_entries, nat->external_ip);
++        } else {
+             if (!sset_contains(&nat_entries, nat->external_ip)) {
+                 /* Drop packets coming in from external that still has
+                  * destination IP equals to the NAT external IP, to avoid loop.
+diff --git a/ovn-nb.xml b/ovn-nb.xml
+index e2ed115ea..d224f3b4a 100644
+--- a/ovn-nb.xml
++++ b/ovn-nb.xml
+@@ -3138,6 +3138,22 @@ or
+         </p>
+       </column>
+ 
++      <column name="options"
++          key="dynamic-routing-redistribute-local-only"
++          type='{"type": "boolean"}'>
++        <p>
++          Only relevant if <ref column="options" key="dynamic-routing"/>
++          is set to <code>true</code>.
++        </p>
++
++        <p>
++          This controls whether <code>ovn-controller</code> will advertise
++          <ref table="Advertised_Route" db="OVN_Southbound"/> records
++          only on the chassis where their <code>tracked_port</code> is
++          bound.  Default: <code>false</code>.
++        </p>
++      </column>
++
+       <column name="options" key="dynamic-routing-vrf-name"
+           type='{"type": "string"}'>
+         <p>
+@@ -4048,6 +4064,29 @@ or
+ 
+       </column>
+ 
++      <column name="options"
++          key="dynamic-routing-redistribute-local-only"
++          type='{"type": "boolean"}'>
++        <p>
++          Only relevant if <ref column="options" key="dynamic-routing"/>
++          is set to <code>true</code>.
++        </p>
++
++        <p>
++          This controls whether <code>ovn-controller</code> will advertise
++          <ref table="Advertised_Route" db="OVN_Southbound"/> records
++          only on the chassis where their <code>tracked_port</code> is
++          bound.
++        </p>
++
++        <p>
++          If not set the value from <ref column="options"
++          key="dynamic-routing-redistribute-local-only"
++          table="Logical_Router"/> on the <ref table="Logical_Router"/> will
++          be used.
++        </p>
++      </column>
++
+       <column name="options" key="dynamic-routing-maintain-vrf"
+          type='{"type": "boolean"}'>
+         <p>
+diff --git a/ovn-sb.xml b/ovn-sb.xml
+index edc1a6084..6372e4445 100644
+--- a/ovn-sb.xml
++++ b/ovn-sb.xml
+@@ -3878,6 +3878,24 @@ tcp.flags = RST;
+       </column>
+     </group>
+ 
++    <group title="Dynamic Routing">
++      <column name="options"
++          key="dynamic-routing-redistribute-local-only"
++          type='{"type": "boolean"}'>
++        <p>
++          Only relevant if <ref column="options" key="dynamic-routing"/>
++          is set to <code>true</code>.
++        </p>
++
++        <p>
++          This controls whether <code>ovn-controller</code> will advertise
++          <ref table="Advertised_Route" db="OVN_Southbound"/> records
++          only on the chassis where their <code>tracked_port</code> is
++          bound.  Default: <code>false</code>.
++        </p>
++      </column>
++    </group>
++
+     <group title="Nested Containers">
+       <p>
+         These columns support containers nested within a VM.  Specifically,
+diff --git a/tests/multinode-macros.at b/tests/multinode-macros.at
+index 336df960b..c98eab196 100644
+--- a/tests/multinode-macros.at
++++ b/tests/multinode-macros.at
+@@ -71,25 +71,6 @@ m_central_as () {
+     podman exec ovn-central-az1-1 "$@"
+ }
+ 
+-check_fake_multinode_setup() {
+-    check m_as ovn-central-az1-1 ovn-nbctl --wait=sb sync
+-    AT_CHECK([m_as ovn-chassis-1 ovn-appctl -t ovn-controller version], [0], [ignore])
+-    AT_CHECK([m_as ovn-chassis-2 ovn-appctl -t ovn-controller version], [0], [ignore])
+-    AT_CHECK([m_as ovn-gw-1 ovn-appctl -t ovn-controller version], [0], [ignore])
+-    AT_CHECK([m_as ovn-gw-1 ovn-appctl -t ovn-controller version], [0], [ignore])
+-}
+-
+-cleanup_multinode_resources() {
+-    m_as ovn-central-az1-1 rm -f /etc/ovn/ovnnb_db.db
+-    m_as ovn-central-az1-1 /usr/share/ovn/scripts/ovn-ctl restart_northd
+-    check m_as ovn-central-az1-1 ovn-nbctl --wait=sb sync
+-    for c in ovn-chassis-1 ovn-chassis-2 ovn-gw-1
+-    do
+-        m_as $c ovs-vsctl del-br br-int
+-        m_as $c ip --all netns delete
+-    done
+-}
+-
+ multinode_nbctl () {
+     m_as ovn-central-az1-1 ovn-nbctl "$@"
+ }
+@@ -100,23 +81,62 @@ multinode_sbctl () {
+ 
+ check_fake_multinode_setup_by_nodes() {
+     check m_as ovn-central-az1-1 ovn-nbctl --wait=sb sync
+-    for c in $1
+-    do
++    for c; do
+         AT_CHECK([m_as $c ovn-appctl -t ovn-controller version], [0], [ignore])
++        on_exit "m_as $c ovs-vsctl list Interface > interfaces-${c}.txt"
++        on_exit "m_as $c ovs-vsctl show > ovs-${chassis}.txt"
++        on_exit "m_as $c ovs-ofctl dump-flows br-int > flow-${c}.txt"
++        on_exit "m_as $c ovs-vsctl get open . external_ids > extids-${c}.txt"
+     done
++
++    # Check $ENABLE_SSL variable, and use SSL if unset (default) or not set to "no".
++    if [[ "$ENABLE_SSL" != "no" ]]; then
++        REMOTE_PROT=ssl
++        SSL_CERTS_PATH=/opt/ovn
++        CONTROLLER_SSL_ARGS="--ovn-controller-ssl-key=${SSL_CERTS_PATH}/ovn-privkey.pem \
++                             --ovn-controller-ssl-cert=${SSL_CERTS_PATH}/ovn-cert.pem \
++                             --ovn-controller-ssl-ca-cert=${SSL_CERTS_PATH}/pki/switchca/cacert.pem"
++        NORTHD_SSL_ARGS="--ovn-nb-db-ssl-key=${SSL_CERTS_PATH}/ovn-privkey.pem \
++              --ovn-nb-db-ssl-cert=${SSL_CERTS_PATH}/ovn-cert.pem \
++              --ovn-nb-db-ssl-ca-cert=${SSL_CERTS_PATH}/pki/switchca/cacert.pem \
++              --ovn-sb-db-ssl-key=${SSL_CERTS_PATH}/ovn-privkey.pem \
++              --ovn-sb-db-ssl-cert=${SSL_CERTS_PATH}/ovn-cert.pem \
++              --ovn-sb-db-ssl-ca-cert=${SSL_CERTS_PATH}/pki/switchca/cacert.pem \
++              --ovn-northd-ssl-key=${SSL_CERTS_PATH}/ovn-privkey.pem \
++              --ovn-northd-ssl-cert=${SSL_CERTS_PATH}/ovn-cert.pem \
++              --ovn-northd-ssl-ca-cert=${SSL_CERTS_PATH}/pki/switchca/cacert.pem"
++    else
++        REMOTE_PROT=tcp
++        CONTROLLER_SSL_ARGS=""
++        NORTHD_SSL_ARGS=""
++    fi
++        export CONTROLLER_SSL_ARGS
++        export NORTHD_SSL_ARGS
++        export REMOTE_PROT
++}
++
++check_fake_multinode_setup() {
++    check_fake_multinode_setup_by_nodes                         \
++        ovn-chassis-1 ovn-chassis-2 ovn-chassis-3 ovn-chassis-4 \
++        ovn-gw-1 ovn-gw-2 ovn-gw-3 ovn-gw-4
+ }
+ 
+ cleanup_multinode_resources_by_nodes() {
+     m_as ovn-central-az1-1 rm -f /etc/ovn/ovnnb_db.db
+     m_as ovn-central-az1-1 /usr/share/ovn/scripts/ovn-ctl restart_northd
+     check m_as ovn-central-az1-1 ovn-nbctl --wait=sb sync
+-    for c in $1
+-    do
++    for c; do
+         m_as $c ovs-vsctl del-br br-int
+         m_as $c ip --all netns delete
+     done
+ }
+ 
++cleanup_multinode_resources() {
++    cleanup_multinode_resources_by_nodes                        \
++        ovn-chassis-1 ovn-chassis-2 ovn-chassis-3 ovn-chassis-4 \
++        ovn-gw-1 ovn-gw-2 ovn-gw-3 ovn-gw-4
++}
++
+ # multinode_cleanup_northd NODE
+ #
+ # Removes previously set nothd on specified node
+@@ -135,9 +155,10 @@ multinode_setup_northd() {
+ 
+     multinode_cleanup_northd $c
+ 
+-    m_as $c /usr/share/ovn/scripts/ovn-ctl start_northd
+-    m_as $c ovn-nbctl set-connection ptcp:6641
+-    m_as $c ovn-sbctl set-connection ptcp:6642
++    echo "Using ${NORTHD_SSL_ARGS} for northd".
++    m_as $c /usr/share/ovn/scripts/ovn-ctl start_northd ${NORTHD_SSL_ARGS}
++    m_as $c ovn-nbctl set-connection p${REMOTE_PROT}:6641
++    m_as $c ovn-sbctl set-connection p${REMOTE_PROT}:6642
+ }
+ 
+ # multinode_setup_controller NODE ENCAP_IP REMOTE_IP [ENCAP_TYPE]
+@@ -155,11 +176,12 @@ multinode_setup_controller() {
+     m_as $c sh -c "rm -f /etc/openvswitch/*.db"
+ 
+     m_as $c /usr/share/openvswitch/scripts/ovs-ctl start --system-id=$c
+-    m_as $c /usr/share/ovn/scripts/ovn-ctl start_controller
++    echo "Using ${CONTROLLER_SSL_ARGS} for ovn-controller".
++    m_as $c /usr/share/ovn/scripts/ovn-ctl start_controller ${CONTROLLER_SSL_ARGS}
+ 
+     m_as $c ovs-vsctl set open . external_ids:ovn-encap-ip=$encap_ip
+     m_as $c ovs-vsctl set open . external-ids:ovn-encap-type=$encap_type
+-    m_as $c ovs-vsctl set open . external-ids:ovn-remote=tcp:$remote_ip:6642
++    m_as $c ovs-vsctl set open . external-ids:ovn-remote=${REMOTE_PROT}:$remote_ip:6642
+     m_as $c ovs-vsctl set open . external-ids:ovn-openflow-probe-interval=60
+     m_as $c ovs-vsctl set open . external-ids:ovn-remote-probe-interval=180000
+     m_as $c ovs-vsctl set open . external-ids:ovn-bridge-datapath-type=system
+@@ -269,6 +291,29 @@ m_check_column() {
+     fi
+ }
+ 
++# m_add_internal_port NODE NETNS OVS_BRIDGE PORT IP [GW]
++#
++# Adds an OVS internal PORT to OVS_BRIDGE on NODE and moves the resulting
++# interface in the NETNS namespace.  It also configures it with the provided
++# IP and (optionally) default gateway GW.
++m_add_internal_port() {
++    local node=$1 ns=$2 br=$3 port=$4 ip=$5 gw=$6
++
++    if ! m_as $node ip netns list | grep $ns; then
++        check m_as $node ip netns add $ns
++        on_exit "m_as $node ip netns delete $ns"
++    fi
++    check m_as $node ovs-vsctl add-port $br $port -- set interface $port type=internal
++    on_exit "m_as $node ovs-vsctl del-port $port"
++    check m_as $node ip link set $port netns $ns
++    check m_as $node ip netns exec $ns ip link set $port up
++    check m_as $node ip netns exec $ns ip addr add $ip dev $port
++
++    if test -n "$gw"; then
++        check m_as $node ip netns exec $ns ip route add default via $gw dev $port
++    fi
++}
++
+ # m_wait_for_ports_up [PORT...]
+ #
+ # With arguments, waits for specified Logical_Switch_Ports to come up.
+diff --git a/tests/multinode.at b/tests/multinode.at
+index 5dad5cbc3..b3fc5c60c 100644
+--- a/tests/multinode.at
++++ b/tests/multinode.at
+@@ -167,23 +167,9 @@ check multinode_nbctl lb-add lb0 10.0.0.1:8080 10.0.0.4:8080 udp
+ check multinode_nbctl ls-lb-add sw0 lb0
+ M_NS_DAEMONIZE([ovn-chassis-2], [sw0p2], [nc -u -l 8080 >/dev/null 2>&1], [nc.pid])
+ 
+-m_as ovn-gw-1 ip netns add ovn-ext0
+-m_as ovn-gw-1 ovs-vsctl add-port br-ex ext0 -- set interface ext0 type=internal
+-m_as ovn-gw-1 ip link set ext0 netns ovn-ext0
+-m_as ovn-gw-1 ip netns exec ovn-ext0 ip link set ext0 up
+-m_as ovn-gw-1 ip netns exec ovn-ext0 ip addr add 172.20.0.1/24 dev ext0
+-
+-m_as ovn-gw-1 ovs-vsctl add-port br-ex ext1 -- set interface ext1 type=internal
+-m_as ovn-gw-1 ip link set ext1 netns ovn-ext0
+-m_as ovn-gw-1 ip netns exec ovn-ext0 ip link set ext1 up
+-m_as ovn-gw-1 ip netns exec ovn-ext0 ip addr add 172.20.1.1/24 dev ext1
+-
+-m_as ovn-gw-1 ip netns add ovn-ext2
+-m_as ovn-gw-1 ovs-vsctl add-port br-ex ext2 -- set interface ext2 type=internal
+-m_as ovn-gw-1 ip link set ext2 netns ovn-ext2
+-m_as ovn-gw-1 ip netns exec ovn-ext2 ip link set ext2 up
+-m_as ovn-gw-1 ip netns exec ovn-ext2 ip addr add 172.20.1.2/24 dev ext2
+-m_as ovn-gw-1 ip netns exec ovn-ext2 ip route add default via 172.20.1.1 dev ext2
++m_add_internal_port ovn-gw-1 ovn-ext0 br-ex ext0 172.20.0.1/24
++m_add_internal_port ovn-gw-1 ovn-ext0 br-ex ext1 172.20.1.1/24
++m_add_internal_port ovn-gw-1 ovn-ext2 br-ex ext2 172.20.1.2/24 172.20.1.1
+ 
+ m_as ovn-gw-1 ovs-vsctl set open . external-ids:ovn-bridge-mappings=public:br-ex
+ m_as ovn-chassis-1 ovs-vsctl set open . external-ids:ovn-bridge-mappings=public:br-ex
+@@ -310,23 +296,9 @@ check multinode_nbctl lr-nat-add lr0 snat 172.20.0.100 20.0.0.0/24
+ check multinode_nbctl acl-add sw0 from-lport 1002 'ip4 || ip6'  allow-related
+ check multinode_nbctl acl-add sw1 from-lport 1002 'ip4 || ip6'  allow-related
+ 
+-m_as ovn-gw-1 ip netns add ovn-ext0
+-m_as ovn-gw-1 ovs-vsctl add-port br-ex ext0 -- set interface ext0 type=internal
+-m_as ovn-gw-1 ip link set ext0 netns ovn-ext0
+-m_as ovn-gw-1 ip netns exec ovn-ext0 ip link set ext0 up
+-m_as ovn-gw-1 ip netns exec ovn-ext0 ip addr add 172.20.0.1/24 dev ext0
+-
+-m_as ovn-gw-1 ovs-vsctl add-port br-ex ext1 -- set interface ext1 type=internal
+-m_as ovn-gw-1 ip link set ext1 netns ovn-ext0
+-m_as ovn-gw-1 ip netns exec ovn-ext0 ip link set ext1 up
+-m_as ovn-gw-1 ip netns exec ovn-ext0 ip addr add 172.20.1.1/24 dev ext1
+-
+-m_as ovn-gw-1 ip netns add ovn-ext2
+-m_as ovn-gw-1 ovs-vsctl add-port br-ex ext2 -- set interface ext2 type=internal
+-m_as ovn-gw-1 ip link set ext2 netns ovn-ext2
+-m_as ovn-gw-1 ip netns exec ovn-ext2 ip link set ext2 up
+-m_as ovn-gw-1 ip netns exec ovn-ext2 ip addr add 172.20.1.2/24 dev ext2
+-m_as ovn-gw-1 ip netns exec ovn-ext2 ip route add default via 172.20.1.1 dev ext2
++m_add_internal_port ovn-gw-1 ovn-ext0 br-ex ext0 172.20.0.1/24
++m_add_internal_port ovn-gw-1 ovn-ext0 br-ex ext1 172.20.1.1/24
++m_add_internal_port ovn-gw-1 ovn-ext2 br-ex ext2 172.20.1.2/24 172.20.1.1
+ 
+ m_as ovn-gw-1 ovs-vsctl set open . external-ids:ovn-bridge-mappings=public:br-ex
+ m_as ovn-chassis-1 ovs-vsctl set open . external-ids:ovn-bridge-mappings=public:br-ex
+@@ -442,23 +414,9 @@ check multinode_nbctl lrp-set-gateway-chassis lr0-sw1 ovn-chassis-2 10
+ check multinode_nbctl acl-add sw0 from-lport 1002 'ip4 || ip6'  allow-related
+ check multinode_nbctl acl-add sw1 from-lport 1002 'ip4 || ip6'  allow-related
+ 
+-m_as ovn-gw-1 ip netns add ovn-ext0
+-m_as ovn-gw-1 ovs-vsctl add-port br-ex ext0 -- set interface ext0 type=internal
+-m_as ovn-gw-1 ip link set ext0 netns ovn-ext0
+-m_as ovn-gw-1 ip netns exec ovn-ext0 ip link set ext0 up
+-m_as ovn-gw-1 ip netns exec ovn-ext0 ip addr add 172.20.0.1/24 dev ext0
+-
+-m_as ovn-gw-1 ovs-vsctl add-port br-ex ext1 -- set interface ext1 type=internal
+-m_as ovn-gw-1 ip link set ext1 netns ovn-ext0
+-m_as ovn-gw-1 ip netns exec ovn-ext0 ip link set ext1 up
+-m_as ovn-gw-1 ip netns exec ovn-ext0 ip addr add 172.20.1.1/24 dev ext1
+-
+-m_as ovn-gw-1 ip netns add ovn-ext2
+-m_as ovn-gw-1 ovs-vsctl add-port br-ex ext2 -- set interface ext2 type=internal
+-m_as ovn-gw-1 ip link set ext2 netns ovn-ext2
+-m_as ovn-gw-1 ip netns exec ovn-ext2 ip link set ext2 up
+-m_as ovn-gw-1 ip netns exec ovn-ext2 ip addr add 172.20.1.2/24 dev ext2
+-m_as ovn-gw-1 ip netns exec ovn-ext2 ip route add default via 172.20.1.1 dev ext2
++m_add_internal_port ovn-gw-1 ovn-ext0 br-ex ext0 172.20.0.1/24
++m_add_internal_port ovn-gw-1 ovn-ext0 br-ex ext1 172.20.1.1/24
++m_add_internal_port ovn-gw-1 ovn-ext2 br-ex ext2 172.20.1.2/24 172.20.1.1
+ 
+ m_as ovn-gw-1 ovs-vsctl set open . external-ids:ovn-bridge-mappings=public:br-ex
+ m_as ovn-chassis-1 ovs-vsctl set open . external-ids:ovn-bridge-mappings=public:br-ex
+@@ -584,23 +542,9 @@ check multinode_nbctl lrp-set-gateway-chassis lr0-sw1 ovn-chassis-2 10
+ check multinode_nbctl acl-add sw0 from-lport 1002 'ip4 || ip6'  allow-related
+ check multinode_nbctl acl-add sw1 from-lport 1002 'ip4 || ip6'  allow-related
+ 
+-m_as ovn-gw-1 ip netns add ovn-ext0
+-m_as ovn-gw-1 ovs-vsctl add-port br-ex ext0 -- set interface ext0 type=internal
+-m_as ovn-gw-1 ip link set ext0 netns ovn-ext0
+-m_as ovn-gw-1 ip netns exec ovn-ext0 ip link set ext0 up
+-m_as ovn-gw-1 ip netns exec ovn-ext0 ip addr add 172.20.0.1/24 dev ext0
+-
+-m_as ovn-gw-1 ovs-vsctl add-port br-ex ext1 -- set interface ext1 type=internal
+-m_as ovn-gw-1 ip link set ext1 netns ovn-ext0
+-m_as ovn-gw-1 ip netns exec ovn-ext0 ip link set ext1 up
+-m_as ovn-gw-1 ip netns exec ovn-ext0 ip addr add 172.20.1.1/24 dev ext1
+-
+-m_as ovn-gw-1 ip netns add ovn-ext2
+-m_as ovn-gw-1 ovs-vsctl add-port br-ex ext2 -- set interface ext2 type=internal
+-m_as ovn-gw-1 ip link set ext2 netns ovn-ext2
+-m_as ovn-gw-1 ip netns exec ovn-ext2 ip link set ext2 up
+-m_as ovn-gw-1 ip netns exec ovn-ext2 ip addr add 172.20.1.2/24 dev ext2
+-m_as ovn-gw-1 ip netns exec ovn-ext2 ip route add default via 172.20.1.1 dev ext2
++m_add_internal_port ovn-gw-1 ovn-ext0 br-ex ext0 172.20.0.1/24
++m_add_internal_port ovn-gw-1 ovn-ext0 br-ex ext1 172.20.1.1/24
++m_add_internal_port ovn-gw-1 ovn-ext2 br-ex ext2 172.20.1.2/24 172.20.1.1
+ 
+ m_as ovn-gw-1 ovs-vsctl set open . external-ids:ovn-bridge-mappings=public:br-ex
+ m_as ovn-chassis-1 ovs-vsctl set open . external-ids:ovn-bridge-mappings=public:br-ex
+@@ -720,23 +664,9 @@ check multinode_nbctl lb-add lb0 10.0.0.1:8080 20.0.0.3:8080 udp
+ check multinode_nbctl lr-lb-add lr0 lb0
+ M_NS_DAEMONIZE([ovn-chassis-2], [sw1p1], [nc -u -l 8080 >/dev/null 2>&1], [nc.pid])
+ 
+-m_as ovn-gw-1 ip netns add ovn-ext0
+-m_as ovn-gw-1 ovs-vsctl add-port br-ex ext0 -- set interface ext0 type=internal
+-m_as ovn-gw-1 ip link set ext0 netns ovn-ext0
+-m_as ovn-gw-1 ip netns exec ovn-ext0 ip link set ext0 up
+-m_as ovn-gw-1 ip netns exec ovn-ext0 ip addr add 172.20.0.1/24 dev ext0
+-
+-m_as ovn-gw-1 ovs-vsctl add-port br-ex ext1 -- set interface ext1 type=internal
+-m_as ovn-gw-1 ip link set ext1 netns ovn-ext0
+-m_as ovn-gw-1 ip netns exec ovn-ext0 ip link set ext1 up
+-m_as ovn-gw-1 ip netns exec ovn-ext0 ip addr add 172.20.1.1/24 dev ext1
+-
+-m_as ovn-gw-1 ip netns add ovn-ext2
+-m_as ovn-gw-1 ovs-vsctl add-port br-ex ext2 -- set interface ext2 type=internal
+-m_as ovn-gw-1 ip link set ext2 netns ovn-ext2
+-m_as ovn-gw-1 ip netns exec ovn-ext2 ip link set ext2 up
+-m_as ovn-gw-1 ip netns exec ovn-ext2 ip addr add 172.20.1.2/24 dev ext2
+-m_as ovn-gw-1 ip netns exec ovn-ext2 ip route add default via 172.20.1.1 dev ext2
++m_add_internal_port ovn-gw-1 ovn-ext0 br-ex ext0 172.20.0.1/24
++m_add_internal_port ovn-gw-1 ovn-ext0 br-ex ext1 172.20.1.1/24
++m_add_internal_port ovn-gw-1 ovn-ext2 br-ex ext2 172.20.1.2/24 172.20.1.1
+ 
+ m_as ovn-gw-1 ovs-vsctl set open . external-ids:ovn-bridge-mappings=public:br-ex
+ m_as ovn-chassis-1 ovs-vsctl set open . external-ids:ovn-bridge-mappings=public:br-ex
+@@ -873,23 +803,9 @@ check multinode_nbctl lb-add lb0 10.0.0.1:8080 20.0.0.3:8080 udp
+ check multinode_nbctl lr-lb-add lr0 lb0
+ M_NS_DAEMONIZE([ovn-chassis-2], [sw1p1], [nc -u -l 8080 >/dev/null 2>&1], [nc.pid])
+ 
+-m_as ovn-gw-1 ip netns add ovn-ext0
+-m_as ovn-gw-1 ovs-vsctl add-port br-ex ext0 -- set interface ext0 type=internal
+-m_as ovn-gw-1 ip link set ext0 netns ovn-ext0
+-m_as ovn-gw-1 ip netns exec ovn-ext0 ip link set ext0 up
+-m_as ovn-gw-1 ip netns exec ovn-ext0 ip addr add 172.20.0.1/24 dev ext0
+-
+-m_as ovn-gw-1 ovs-vsctl add-port br-ex ext1 -- set interface ext1 type=internal
+-m_as ovn-gw-1 ip link set ext1 netns ovn-ext0
+-m_as ovn-gw-1 ip netns exec ovn-ext0 ip link set ext1 up
+-m_as ovn-gw-1 ip netns exec ovn-ext0 ip addr add 172.20.1.1/24 dev ext1
+-
+-m_as ovn-gw-1 ip netns add ovn-ext2
+-m_as ovn-gw-1 ovs-vsctl add-port br-ex ext2 -- set interface ext2 type=internal
+-m_as ovn-gw-1 ip link set ext2 netns ovn-ext2
+-m_as ovn-gw-1 ip netns exec ovn-ext2 ip link set ext2 up
+-m_as ovn-gw-1 ip netns exec ovn-ext2 ip addr add 172.20.1.2/24 dev ext2
+-m_as ovn-gw-1 ip netns exec ovn-ext2 ip route add default via 172.20.1.1 dev ext2
++m_add_internal_port ovn-gw-1 ovn-ext0 br-ex ext0 172.20.0.1/24
++m_add_internal_port ovn-gw-1 ovn-ext0 br-ex ext1 172.20.1.1/24
++m_add_internal_port ovn-gw-1 ovn-ext2 br-ex ext2 172.20.1.2/24 172.20.1.1
+ 
+ m_as ovn-gw-1 ovs-vsctl set open . external-ids:ovn-bridge-mappings=public:br-ex
+ m_as ovn-chassis-1 ovs-vsctl set open . external-ids:ovn-bridge-mappings=public:br-ex
+@@ -1434,13 +1350,9 @@ rm -f *.stderr
+ # Make sure that traffic from sw0 still goes out of localnet port
+ # for IPs not managed by OVN.
+ # Create a fake vm in br-ex on ovn-gw-1 with IP - 10.0.0.10
+-m_as ovn-gw-1 ip netns add sw0-p10
+-m_as ovn-gw-1 ovs-vsctl add-port br-ex sw0-p10 -- set interface sw0-p10 type=internal
++m_add_internal_port ovn-gw-1 sw0-p10 br-ex sw0-p10 10.0.0.10/24
+ m_as ovn-gw-1 ovs-vsctl set port sw0-p10 tag=100
+-m_as ovn-gw-1 ip link set sw0-p10 netns sw0-p10
+-m_as ovn-gw-1 ip netns exec sw0-p10 ip link set sw0-p10 up
+ m_as ovn-gw-1 ip netns exec sw0-p10 ip link set sw0-p10 address 32:31:8c:da:64:4f
+-m_as ovn-gw-1 ip netns exec sw0-p10 ip addr add 10.0.0.10/24 dev sw0-p10
+ 
+ # Ping from sw0p1 (on ovn-chassis-1) tp sw0-p10 which is in ovn-gw-1 on
+ # external bridge.  The traffic path is
+@@ -1585,11 +1497,11 @@ AT_CLEANUP
+ 
+ AT_SETUP([ovn multinode load-balancer with multiple DGPs and multiple chassis])
+ 
+-# Check that ovn-fake-multinode setup is up and running - requires additional nodes
+-check_fake_multinode_setup_by_nodes 'ovn-chassis-1 ovn-chassis-2 ovn-chassis-3 ovn-chassis-4 ovn-gw-1 ovn-gw-2'
++# Check that ovn-fake-multinode setup is up and running.
++check_fake_multinode_setup
+ 
+ # Delete the multinode NB and OVS resources before starting the test.
+-cleanup_multinode_resources_by_nodes 'ovn-chassis-1 ovn-chassis-2 ovn-chassis-3 ovn-chassis-4 ovn-gw-1 ovn-gw-2'
++cleanup_multinode_resources
+ 
+ # Reset geneve tunnels
+ for c in ovn-chassis-1 ovn-chassis-2 ovn-chassis-3 ovn-chassis-4 ovn-gw-1 ovn-gw-2
+@@ -2103,11 +2015,11 @@ AT_CLEANUP
+ 
+ AT_SETUP([ovn multinode load-balancer with multiple DGPs and multiple chassis - ECMP environment])
+ 
+-# Check that ovn-fake-multinode setup is up and running - requires additional nodes
+-check_fake_multinode_setup_by_nodes 'ovn-chassis-1 ovn-chassis-2 ovn-chassis-3 ovn-gw-1 ovn-gw-2 ovn-gw-3 ovn-gw-4'
++# Check that ovn-fake-multinode setup is up and running
++check_fake_multinode_setup
+ 
+ # Delete the multinode NB and OVS resources before starting the test.
+-cleanup_multinode_resources_by_nodes 'ovn-chassis-1 ovn-chassis-2 ovn-chassis-3 ovn-gw-1 ovn-gw-2 ovn-gw-3 ovn-gw-4'
++cleanup_multinode_resources
+ 
+ # Reset geneve tunnels
+ for c in ovn-chassis-1 ovn-chassis-2 ovn-chassis-3 ovn-gw-1 ovn-gw-2 ovn-gw-3 ovn-gw-4
+@@ -2786,11 +2698,10 @@ AT_SETUP([Migration of container ports])
+ # setting iface-id on dst resp. before and after requested-chassis.
+ 
+ # Check that ovn-fake-multinode setup is up and running
+-# check_fake_multinode_setup
+-check_fake_multinode_setup_by_nodes 'ovn-chassis-1 ovn-chassis-2 ovn-chassis-3'
++check_fake_multinode_setup
+ 
+ # Delete the multinode NB and OVS resources before starting the test.
+-cleanup_multinode_resources_by_nodes 'ovn-chassis-1 ovn-chassis-2 ovn-chassis-3'
++cleanup_multinode_resources
+ 
+ m_as ovn-chassis-1 ip link del migrator-p
+ m_as ovn-chassis-2 ip link del sw0-port1-p
+@@ -3094,19 +3005,10 @@ m_as ovn-gw-2 ovn-appctl vlog/set vconn:dbg
+ m_as ovn-gw-1 ovn-appctl vlog/disable-rate-limit
+ m_as ovn-gw-2 ovn-appctl vlog/disable-rate-limit
+ 
+-# Add some logs in case the test fails.
+-export test_success=0
+-for chassis in ovn-gw-1 ovn-gw-2 ovn-chassis-1 ovn-chassis-2; do
+-    on_exit "if test $test_success != 1; then m_as $chassis ovs-vsctl list Interface > interfaces-${chassis}.txt; fi"
+-    on_exit "if test $test_success != 1; then m_as $chassis ovs-vsctl show > ovs-${chassis}.txt; fi"
+-    on_exit "if test $test_success != 1; then m_as $chassis ovs-ofctl dump-flows br-int > flow-${chassis}.txt; fi"
+-    on_exit "if test $test_success != 1; then m_as $chassis ovs-vsctl get open . external_ids > extids-${chassis}.txt; fi"
+-done
+-
+-check_fake_multinode_setup_by_nodes 'ovn-chassis-1 ovn-chassis-2 ovn-gw-1 ovn-gw-2'
++check_fake_multinode_setup
+ 
+ # Delete the multinode NB and OVS resources before starting the test.
+-cleanup_multinode_resources_by_nodes 'ovn-chassis-1 ovn-chassis-2 ovn-gw-1 ovn-gw-2'
++cleanup_multinode_resources
+ 
+ ip_ch1=$(m_as ovn-chassis-1 ip a show dev eth1 | grep "inet " | awk '{print $2}'| cut -d '/' -f1)
+ ip_gw1=$(m_as ovn-gw-1 ip a show dev eth1 | grep "inet " | awk '{print $2}'| cut -d '/' -f1)
+@@ -3383,6 +3285,5 @@ gw2_rep=$(grep -c "ICMP echo reply" gw2.tcpdump)
+ echo "$n1 claims in gw1 and $n2 in gw2"
+ echo "ch2_request=$ch2_req gw1_request=$gw1_req gw2_request=$gw2_req ch1_request=$ch1_req ch1_reply=$ch1_rep gw1_reply=$gw1_rep gw2_reply=$gw2_rep ch2_reply=$ch2_rep"
+ 
+-export test_success=1
+ AT_CLEANUP
+ ])
+diff --git a/tests/ovn-controller.at b/tests/ovn-controller.at
+index 6561e177f..25792327b 100644
+--- a/tests/ovn-controller.at
++++ b/tests/ovn-controller.at
+@@ -3380,7 +3380,7 @@ AT_CHECK([test $(ovn-appctl -t ovn-controller ct-zone-list | awk '/lr_snat/{prin
+ n_flush=$(grep -c -i ct_flush_zone hv1/ovs-vswitchd.log)
+ 
+ # Stop ovn-controller on hv1 with --restart flag
+-OVN_CONTROLLER_EXIT([hv1])
++OVN_CONTROLLER_EXIT([hv1],[--restart])
+ 
+ start_daemon ovn-controller --verbose="ct_zone:dbg"
+ wait_for_ports_up
+@@ -3398,7 +3398,7 @@ check_ct_zone_max 22
+ AT_CHECK([test $(ovn-appctl -t ovn-controller ct-zone-list | awk '/lr_snat/{print $2}') -eq 0])
+ 
+ n_flush=$(grep -c -i ct_flush_zone hv1/ovs-vswitchd.log)
+-OVN_CONTROLLER_EXIT([hv1])
++OVN_CONTROLLER_EXIT([hv1],[--restart])
+ start_daemon ovn-controller --verbose="ct_zone:dbg"
+ wait_for_ports_up
+ check ovn-nbctl --wait=hv sync
+diff --git a/tests/ovn-ic.at b/tests/ovn-ic.at
+index 0d87b0e26..ac735665c 100644
+--- a/tests/ovn-ic.at
++++ b/tests/ovn-ic.at
+@@ -1601,12 +1601,12 @@ for az in `seq 1 $n_az`; do
+         check ovn-nbctl lsp-set-type lsp-ls$az-$i-lr$az-$i router
+         check ovn-nbctl lsp-set-options lsp-ls$az-$i-lr$az-$i router-port=lrp-lr$az-$i-ls$az-$i
+ 
+-        check ovn-nbctl lrp-add lr$az-$i lrp-lr$az-$i-ts$i $lrp_ts_mac $lrp_ts_ip/24
+-        check ovn-nbctl lsp-add ts$i lsp-ts$i-lr$az-$i
+-        check ovn-nbctl lsp-set-addresses lsp-ts$i-lr$az-$i router
+-        check ovn-nbctl lsp-set-type lsp-ts$i-lr$az-$i router
+-        check ovn-nbctl lsp-set-options lsp-ts$i-lr$az-$i router-port=lrp-lr$az-$i-ts$i
+-        check ovn-nbctl lrp-set-gateway-chassis lrp-lr$az-$i-ts$i gw$az
++        check ovn-nbctl -- lrp-add lr$az-$i lrp-lr$az-$i-ts$i $lrp_ts_mac $lrp_ts_ip/24 \
++                        -- lsp-add ts$i lsp-ts$i-lr$az-$i \
++                        -- lsp-set-addresses lsp-ts$i-lr$az-$i router \
++                        -- lsp-set-type lsp-ts$i-lr$az-$i router \
++                        -- lsp-set-options lsp-ts$i-lr$az-$i router-port=lrp-lr$az-$i-ts$i \
++                        -- lrp-set-gateway-chassis lrp-lr$az-$i-ts$i gw$az
+     done
+     check ovn-nbctl --wait=hv sync
+     ovn-sbctl list Port_Binding > az$az.ports
+@@ -1721,21 +1721,9 @@ for s_az in $(seq 1 $n_az); do
+ done
+ OVS_WAIT_UNTIL([check_packets], [$at_diff -F'^---' expected received])
+ 
+-# ts[i] become local datapaths in hv[az] right before we lrp-set the
+-# gateway-chassis on lrp-lr$az-$i-ts$i.
+-# For ts1 & ts2, there are recomputes after the gateway-chassis has been set
+-# (e.g. when some tunnel_keys get added), and hence they get removed from
+-# local datapaths.
+-# However this is not the case for ts3: there is no recompute, and local
+-# datapaths are usually not removed in I+P. Ignore this.
+-# Also, ts3 remaining a local datapath, and lsp-ts3-lr[x]-3 being remote port, it
+-# is a related port. Ignore this also
+-ovn_as az1 OVN_CLEANUP_SBOX([hv1], [], ["lsp-ts3-lr2-3
+-lsp-ts3-lr3-3"], [ts3])
+-ovn_as az2 OVN_CLEANUP_SBOX([hv2], [], ["lsp-ts3-lr1-3
+-lsp-ts3-lr3-3"], [ts3])
+-ovn_as az3 OVN_CLEANUP_SBOX([hv3], [], ["lsp-ts3-lr1-3
+-lsp-ts3-lr2-3"], [ts3])
++ovn_as az1 OVN_CLEANUP_SBOX([hv1])
++ovn_as az2 OVN_CLEANUP_SBOX([hv2])
++ovn_as az3 OVN_CLEANUP_SBOX([hv3])
+ 
+ for az in `seq 1 $n_az`; do
+     ovn_as az$az
+diff --git a/tests/ovn-macros.at b/tests/ovn-macros.at
+index f967a778f..12dd66367 100644
+--- a/tests/ovn-macros.at
++++ b/tests/ovn-macros.at
+@@ -33,6 +33,7 @@ m4_divert_text([PREPARE_TESTS],
+        [$PYTHON "$ovs_srcdir/utilities/ovs-pcap.in" $rcv_pcap > rcv_tmp
+         rcv_n=`wc -l < rcv_tmp`
+         echo "rcv_n=$rcv_n exp_n=$exp_n"
++        cat rcv_tmp > $rcv_text
+         test $rcv_n -ge $exp_n],
+        [dump_diff__ "$rcv_pcap" "$exp_text"])
+      sort $exp_text | $cmd > expout
+@@ -50,6 +51,7 @@ m4_divert_text([PREPARE_TESTS],
+         sed -i '/ffffffffffff/d' rcv_tmp
+         rcv_n=`wc -l < rcv_tmp`
+         echo "rcv_n=$rcv_n exp_n=$exp_n"
++        cat rcv_tmp > $rcv_text
+         test $rcv_n -ge $exp_n],
+        [dump_diff__ "$rcv_pcap" "$exp_text"])
+      sort $exp_text | $cmd > expout
+@@ -1194,6 +1196,7 @@ hex_to_mac() {
+ }
+ 
+ send_garp() {
++    AT_SKIP_IF([test $HAVE_SCAPY = no])
+     local hv=$1 inport=$2 op=$3 eth_src=$4 eth_dst=$5 spa=$6 tpa=$7
+ 
+     local packet=$(fmt_pkt "Ether(dst='${eth_dst}', src='${eth_src}')/ \
+@@ -1400,9 +1403,11 @@ m4_define([OVN_CHECK_SCAPY_EDNS_CLIENT_SUBNET_SUPPORT],
+     AT_SKIP_IF([! echo "from scapy.layers.dns import EDNS0ClientSubnet" | python 2>&1 > /dev/null])
+ ])
+ 
++# OVN_CONTROLLER_EXIT exits ovn-controller running on $1, with option $2 (e.g. --restart)
+ m4_define([OVN_CONTROLLER_EXIT],
+-  [TMPPID=$(cat $1/ovn-controller.pid)
+-   AT_CHECK([as $1 ovn-appctl -t ovn-controller exit --restart])
++  [TMPPID=$(cat ./$1/ovn-controller.pid)
++   AT_CHECK([as $1
++check ovn-appctl -t ovn-controller exit $2])
+    # Make sure ovn-controller stopped so that a future restart will not fail.
+    # Checking debug/status is running is not enough as there might be a small race condition.
+    echo "Waiting for pid $TMPPID"
+diff --git a/tests/ovn-nbctl.at b/tests/ovn-nbctl.at
+index fc74e5c62..197d7cb2b 100644
+--- a/tests/ovn-nbctl.at
++++ b/tests/ovn-nbctl.at
+@@ -1814,7 +1814,21 @@ AT_CHECK([ovn-nbctl lrp-get-gateway-chassis lrp0], [0], [dnl
+ lrp0-chassis2    10
+ lrp0-chassis3     5
+ lrp0-chassis1     1
+-])])
++])
++gc_uuid=$(ovn-nbctl --bare --colum _uuid find gateway_chassis name='lrp0-chassis1')
++AT_CHECK([ovn-nbctl set gateway_chassis $gc_uuid name='lrp0_chassis1'])
++AT_CHECK([ovn-nbctl lrp-get-gateway-chassis lrp0], [0], [dnl
++lrp0-chassis2    10
++lrp0-chassis3     5
++lrp0_chassis1     1
++])
++AT_CHECK([ovn-nbctl lrp-set-gateway-chassis lrp0 chassis1 2])
++AT_CHECK([ovn-nbctl lrp-get-gateway-chassis lrp0], [0], [dnl
++lrp0-chassis2    10
++lrp0-chassis3     5
++lrp0_chassis1     2
++])
++])
+ 
+ dnl ---------------------------------------------------------------------
+ 
+diff --git a/tests/ovn-northd.at b/tests/ovn-northd.at
+index ae932ad3d..21d257cad 100644
+--- a/tests/ovn-northd.at
++++ b/tests/ovn-northd.at
+@@ -1723,6 +1723,9 @@ AT_CAPTURE_FILE([sbflows])
+ # dnat_and_snat or snat entry.
+ AT_CHECK([grep "lr_in_unsnat" sbflows | ovn_strip_lflows], [0], [dnl
+   table=??(lr_in_unsnat       ), priority=0    , match=(1), action=(next;)
++  table=??(lr_in_unsnat       ), priority=120  , match=(ip4 && ip4.dst == 192.168.2.1 && tcp && tcp.dst == 8080), action=(next;)
++  table=??(lr_in_unsnat       ), priority=120  , match=(ip4 && ip4.dst == 192.168.2.4 && udp && udp.dst == 8080), action=(next;)
++  table=??(lr_in_unsnat       ), priority=120  , match=(ip4 && ip4.dst == 192.168.2.5 && tcp && tcp.dst == 8080), action=(next;)
+   table=??(lr_in_unsnat       ), priority=90   , match=(ip && ip4.dst == 192.168.2.1), action=(ct_snat;)
+   table=??(lr_in_unsnat       ), priority=90   , match=(ip && ip4.dst == 192.168.2.4), action=(ct_snat;)
+ ])
+@@ -1753,6 +1756,9 @@ AT_CAPTURE_FILE([sbflows])
+ # dnat_and_snat or snat entry.
+ AT_CHECK([grep "lr_in_unsnat" sbflows | ovn_strip_lflows], [0], [dnl
+   table=??(lr_in_unsnat       ), priority=0    , match=(1), action=(next;)
++  table=??(lr_in_unsnat       ), priority=120  , match=(ip4 && ip4.dst == 192.168.2.1 && tcp && tcp.dst == 8080), action=(next;)
++  table=??(lr_in_unsnat       ), priority=120  , match=(ip4 && ip4.dst == 192.168.2.4 && udp && udp.dst == 8080), action=(next;)
++  table=??(lr_in_unsnat       ), priority=120  , match=(ip4 && ip4.dst == 192.168.2.5 && tcp && tcp.dst == 8080), action=(next;)
+   table=??(lr_in_unsnat       ), priority=90   , match=(ip && ip4.dst == 192.168.2.1), action=(ct_snat;)
+   table=??(lr_in_unsnat       ), priority=90   , match=(ip && ip4.dst == 192.168.2.4), action=(ct_snat;)
+ ])
+@@ -6296,6 +6302,7 @@ AT_CHECK([grep "lr_in_unsnat" lr0flows | ovn_strip_lflows], [0], [dnl
+   table=??(lr_in_unsnat       ), priority=0    , match=(1), action=(next;)
+   table=??(lr_in_unsnat       ), priority=110  , match=(inport == "lr0-public" && ip4.dst == 172.168.0.10), action=(ct_snat;)
+   table=??(lr_in_unsnat       ), priority=110  , match=(inport == "lr0-sw0" && ip4.dst == 10.0.0.1), action=(ct_snat;)
++  table=??(lr_in_unsnat       ), priority=120  , match=(ip4 && ip4.dst == 172.168.0.10 && tcp && tcp.dst == 9082), action=(next;)
+   table=??(lr_in_unsnat       ), priority=90   , match=(ip && ip4.dst == 172.168.0.10), action=(ct_snat;)
+   table=??(lr_in_unsnat       ), priority=90   , match=(ip && ip4.dst == 172.168.0.20), action=(ct_snat;)
+   table=??(lr_in_unsnat       ), priority=90   , match=(ip && ip4.dst == 172.168.0.30), action=(ct_snat;)
+@@ -6374,6 +6381,7 @@ AT_CHECK([grep "lr_in_unsnat" lr0flows | ovn_strip_lflows], [0], [dnl
+   table=??(lr_in_unsnat       ), priority=110  , match=(inport == "lr0-public" && ip6.dst == def0::10), action=(ct_snat;)
+   table=??(lr_in_unsnat       ), priority=110  , match=(inport == "lr0-sw0" && ip4.dst == 10.0.0.1), action=(ct_snat;)
+   table=??(lr_in_unsnat       ), priority=110  , match=(inport == "lr0-sw0" && ip6.dst == aef0::1), action=(ct_snat;)
++  table=??(lr_in_unsnat       ), priority=120  , match=(ip4 && ip4.dst == 172.168.0.10 && tcp && tcp.dst == 9082), action=(next;)
+   table=??(lr_in_unsnat       ), priority=90   , match=(ip && ip4.dst == 172.168.0.10), action=(ct_snat;)
+   table=??(lr_in_unsnat       ), priority=90   , match=(ip && ip4.dst == 172.168.0.20), action=(ct_snat;)
+   table=??(lr_in_unsnat       ), priority=90   , match=(ip && ip4.dst == 172.168.0.30), action=(ct_snat;)
+@@ -12694,7 +12702,7 @@ check ovn-nbctl lb-add lb2 172.168.0.150:80 10.0.0.40:8080
+ check ovn-nbctl lr-lb-add lr0 lb1
+ check ovn-nbctl lr-lb-add lr0 lb2
+ 
+-# lflow engine should not recompute even if the nat ip 172.168.0.140
++# lflow engine should recompute since the nat ip 172.168.0.140
+ # is a lb vip.
+ check as northd ovn-appctl -t ovn-northd inc-engine/clear-stats
+ check ovn-nbctl --wait=sb lr-nat-add lr0 dnat_and_snat 172.168.0.140 10.0.0.20
+@@ -12703,10 +12711,10 @@ check_engine_stats lr_nat norecompute compute
+ check_engine_stats lr_stateful norecompute compute
+ check_engine_stats sync_to_sb_pb recompute nocompute
+ check_engine_stats sync_to_sb_lb norecompute compute
+-check_engine_stats lflow norecompute compute
++check_engine_stats lflow recompute nocompute
+ CHECK_NO_CHANGE_AFTER_RECOMPUTE
+ 
+-# lflow engine should not recompute even if the nat ip 172.168.0.150
++# lflow engine should recompute since the nat ip 172.168.0.150
+ # is a lb vip.
+ check as northd ovn-appctl -t ovn-northd inc-engine/clear-stats
+ check ovn-nbctl --wait=sb lr-nat-add lr0 dnat_and_snat 172.168.0.150 10.0.0.41
+@@ -12715,10 +12723,10 @@ check_engine_stats lr_nat norecompute compute
+ check_engine_stats lr_stateful norecompute compute
+ check_engine_stats sync_to_sb_pb recompute nocompute
+ check_engine_stats sync_to_sb_lb norecompute compute
+-check_engine_stats lflow norecompute compute
++check_engine_stats lflow recompute nocompute
+ CHECK_NO_CHANGE_AFTER_RECOMPUTE
+ 
+-# lflow engine should not recompute even if the deleted nat ip 172.168.0.150
++# lflow engine should recompute since the deleted nat ip 172.168.0.150
+ # is a lb vip.
+ check as northd ovn-appctl -t ovn-northd inc-engine/clear-stats
+ check ovn-nbctl --wait=sb lr-nat-del lr0 dnat_and_snat 172.168.0.150
+@@ -12727,10 +12735,10 @@ check_engine_stats lr_nat norecompute compute
+ check_engine_stats lr_stateful norecompute compute
+ check_engine_stats sync_to_sb_pb recompute nocompute
+ check_engine_stats sync_to_sb_lb norecompute compute
+-check_engine_stats lflow norecompute compute
++check_engine_stats lflow recompute nocompute
+ CHECK_NO_CHANGE_AFTER_RECOMPUTE
+ 
+-# lflow engine should not recompute even if the deleted nat ip 172.168.0.140
++# lflow engine should recompute since the deleted nat ip 172.168.0.140
+ # is a lb vip.
+ check as northd ovn-appctl -t ovn-northd inc-engine/clear-stats
+ check ovn-nbctl --wait=sb lr-nat-del lr0 dnat_and_snat 172.168.0.140
+@@ -12739,7 +12747,7 @@ check_engine_stats lr_nat norecompute compute
+ check_engine_stats lr_stateful norecompute compute
+ check_engine_stats sync_to_sb_pb recompute nocompute
+ check_engine_stats sync_to_sb_lb norecompute compute
+-check_engine_stats lflow norecompute compute
++check_engine_stats lflow recompute nocompute
+ CHECK_NO_CHANGE_AFTER_RECOMPUTE
+ 
+ # Delete the NAT
+@@ -13925,7 +13933,7 @@ AT_CHECK([grep "ls_in_l2_lkup" publicflows | ovn_strip_lflows], [0], [dnl
+   table=??(ls_in_l2_lkup      ), priority=80   , match=(flags[[1]] == 0 && nd_ns && nd.target == fe80::200:ff:fe00:ff02), action=(clone {outport = "public-lr0"; output; }; outport = "_MC_flood_l2"; output;)
+ ])
+ 
+-AT_CHECK([grep -e "172.168.0.110" -e "172.168.0.120" -e "10.0.0.3" -e "20.0.0.3" -e "30:54:00:00:00:03"  -e "sw0-port1" lr0flows | ovn_strip_lflows], [0], [dnl
++AT_CHECK([grep -Fe "172.168.0.110" -e "172.168.0.120" -e "10.0.0.3" -e "20.0.0.3" -e "30:54:00:00:00:03"  -e "sw0-port1" lr0flows | ovn_strip_lflows], [0], [dnl
+   table=??(lr_in_admission    ), priority=50   , match=(eth.dst == 30:54:00:00:00:03 && inport == "lr0-public" && is_chassis_resident("sw0-port1")), action=(xreg0[[0..47]] = 00:00:00:00:ff:02; next;)
+   table=??(lr_in_arp_resolve  ), priority=100  , match=(outport == "lr0-public" && reg0 == 172.168.0.110), action=(eth.dst = 30:54:00:00:00:03; next;)
+   table=??(lr_in_arp_resolve  ), priority=100  , match=(outport == "lr0-public" && reg0 == 172.168.0.120), action=(eth.dst = 00:00:00:00:ff:02; next;)
+@@ -13950,7 +13958,7 @@ AT_CHECK([grep -e "172.168.0.110" -e "172.168.0.120" -e "10.0.0.3" -e "20.0.0.3"
+   table=??(lr_out_undnat      ), priority=100  , match=(ip && ip4.src == 20.0.0.3 && outport == "lr0-public" && is_chassis_resident("cr-lr0-public")), action=(ct_dnat;)
+ ])
+ 
+-AT_CHECK([grep -e "172.168.0.110" -e "172.168.0.120" -e "10.0.0.3" -e "20.0.0.3" -e "30:54:00:00:00:03"  -e "sw0-port1" publicflows | ovn_strip_lflows], [0], [dnl
++AT_CHECK([grep -Fe "172.168.0.110" -e "172.168.0.120" -e "10.0.0.3" -e "20.0.0.3" -e "30:54:00:00:00:03"  -e "sw0-port1" publicflows | ovn_strip_lflows], [0], [dnl
+   table=??(ls_in_l2_lkup      ), priority=50   , match=(eth.dst == 30:54:00:00:00:03 && is_chassis_resident("sw0-port1")), action=(outport = "public-lr0"; output;)
+   table=??(ls_in_l2_lkup      ), priority=75   , match=(eth.src == {00:00:00:00:ff:02, 30:54:00:00:00:03} && eth.dst == ff:ff:ff:ff:ff:ff && (arp.op == 1 || rarp.op == 3 || nd_ns)), action=(outport = "_MC_flood_l2"; output;)
+   table=??(ls_in_l2_lkup      ), priority=80   , match=(flags[[1]] == 0 && arp.op == 1 && arp.tpa == 172.168.0.110), action=(clone {outport = "public-lr0"; output; }; outport = "_MC_flood_l2"; output;)
+@@ -14100,7 +14108,7 @@ AT_CHECK([grep "ls_in_l2_lkup" publicflows | ovn_strip_lflows], [0], [dnl
+   table=??(ls_in_l2_lkup      ), priority=80   , match=(flags[[1]] == 0 && nd_ns && nd.target == fe80::200:ff:fe00:ff02 && is_chassis_resident("cr-public-lr0")), action=(clone {outport = "public-lr0"; output; }; outport = "_MC_flood_l2"; output;)
+ ])
+ 
+-AT_CHECK([grep -e "172.168.0.110" -e "172.168.0.120" -e "10.0.0.3" -e "20.0.0.3" -e "30:54:00:00:00:03"  -e "sw0-port1" lr0flows | ovn_strip_lflows], [0], [dnl
++AT_CHECK([grep -Fe "172.168.0.110" -e "172.168.0.120" -e "10.0.0.3" -e "20.0.0.3" -e "30:54:00:00:00:03"  -e "sw0-port1" lr0flows | ovn_strip_lflows], [0], [dnl
+   table=??(lr_in_arp_resolve  ), priority=100  , match=(outport == "lr0-public" && reg0 == 172.168.0.110), action=(eth.dst = 00:00:00:00:ff:02; next;)
+   table=??(lr_in_arp_resolve  ), priority=100  , match=(outport == "lr0-public" && reg0 == 172.168.0.120), action=(eth.dst = 00:00:00:00:ff:02; next;)
+   table=??(lr_in_arp_resolve  ), priority=150  , match=(inport == "lr0-public" && outport == "lr0-public" && ip4.dst == 172.168.0.110), action=(drop;)
+@@ -14119,7 +14127,7 @@ AT_CHECK([grep -e "172.168.0.110" -e "172.168.0.120" -e "10.0.0.3" -e "20.0.0.3"
+   table=??(lr_out_undnat      ), priority=100  , match=(ip && ip4.src == 20.0.0.3 && outport == "lr0-public" && is_chassis_resident("cr-lr0-public")), action=(ct_dnat;)
+ ])
+ 
+-AT_CHECK([grep -e "172.168.0.110" -e "172.168.0.120" -e "10.0.0.3" -e "20.0.0.3" -e "30:54:00:00:00:03"  -e "sw0-port1" publicflows | ovn_strip_lflows], [0], [dnl
++AT_CHECK([grep -Fe "172.168.0.110" -e "172.168.0.120" -e "10.0.0.3" -e "20.0.0.3" -e "30:54:00:00:00:03"  -e "sw0-port1" publicflows | ovn_strip_lflows], [0], [dnl
+   table=??(ls_in_l2_lkup      ), priority=50   , match=(eth.dst == 30:54:00:00:00:03 && is_chassis_resident("sw0-port1")), action=(outport = "public-lr0"; output;)
+   table=??(ls_in_l2_lkup      ), priority=75   , match=(eth.src == {00:00:00:00:ff:02, 30:54:00:00:00:03} && eth.dst == ff:ff:ff:ff:ff:ff && (arp.op == 1 || rarp.op == 3 || nd_ns)), action=(outport = "_MC_flood_l2"; output;)
+   table=??(ls_in_l2_lkup      ), priority=80   , match=(flags[[1]] == 0 && arp.op == 1 && arp.tpa == 172.168.0.110 && !is_chassis_resident("cr-public-lr0")), action=(clone {outport = "cr-public-lr0"; output; }; outport = "_MC_flood_l2"; output;)
+@@ -14161,7 +14169,7 @@ check_row_count Port_Binding 0 logical_port=cr-public-lr0
+ ovn-sbctl dump-flows lr0 > lr0flows
+ ovn-sbctl dump-flows public > publicflows
+ 
+-AT_CHECK([grep -e "172.168.0.110" -e "172.168.0.120" -e "10.0.0.3" -e "20.0.0.3" -e "30:54:00:00:00:03"  -e "sw0-port1" lr0flows | ovn_strip_lflows], [0], [dnl
++AT_CHECK([grep -Fe "172.168.0.110" -e "172.168.0.120" -e "10.0.0.3" -e "20.0.0.3" -e "30:54:00:00:00:03"  -e "sw0-port1" lr0flows | ovn_strip_lflows], [0], [dnl
+   table=??(lr_in_admission    ), priority=50   , match=(eth.dst == 30:54:00:00:00:03 && inport == "lr0-public" && is_chassis_resident("sw0-port1")), action=(xreg0[[0..47]] = 00:00:00:00:ff:02; next;)
+   table=??(lr_in_arp_resolve  ), priority=100  , match=(outport == "lr0-public" && reg0 == 172.168.0.110), action=(eth.dst = 30:54:00:00:00:03; next;)
+   table=??(lr_in_arp_resolve  ), priority=100  , match=(outport == "lr0-public" && reg0 == 172.168.0.120), action=(eth.dst = 00:00:00:00:ff:02; next;)
+@@ -14186,7 +14194,7 @@ AT_CHECK([grep -e "172.168.0.110" -e "172.168.0.120" -e "10.0.0.3" -e "20.0.0.3"
+   table=??(lr_out_undnat      ), priority=100  , match=(ip && ip4.src == 20.0.0.3 && outport == "lr0-public" && is_chassis_resident("cr-lr0-public")), action=(ct_dnat;)
+ ])
+ 
+-AT_CHECK([grep -e "172.168.0.110" -e "172.168.0.120" -e "10.0.0.3" -e "20.0.0.3" -e "30:54:00:00:00:03"  -e "sw0-port1" publicflows | ovn_strip_lflows], [0], [dnl
++AT_CHECK([grep -Fe "172.168.0.110" -e "172.168.0.120" -e "10.0.0.3" -e "20.0.0.3" -e "30:54:00:00:00:03"  -e "sw0-port1" publicflows | ovn_strip_lflows], [0], [dnl
+   table=??(ls_in_l2_lkup      ), priority=50   , match=(eth.dst == 30:54:00:00:00:03 && is_chassis_resident("sw0-port1")), action=(outport = "public-lr0"; output;)
+   table=??(ls_in_l2_lkup      ), priority=75   , match=(eth.src == {00:00:00:00:ff:02, 30:54:00:00:00:03} && eth.dst == ff:ff:ff:ff:ff:ff && (arp.op == 1 || rarp.op == 3 || nd_ns)), action=(outport = "_MC_flood_l2"; output;)
+   table=??(ls_in_l2_lkup      ), priority=80   , match=(flags[[1]] == 0 && arp.op == 1 && arp.tpa == 172.168.0.110), action=(clone {outport = "public-lr0"; output; }; outport = "_MC_flood_l2"; output;)
+@@ -15482,7 +15490,7 @@ datapath=$(fetch_column datapath_binding _uuid external_ids:name=lr0)
+ # Configuring the LRP lr0-sw0 to send host routes.
+ # As sw0 is quite empty we will only see the addresses of lr0-sw0.
+ check ovn-nbctl --wait=sb set Logical_Router_Port lr0-sw0 \
+-    options:dynamic-routing-redistribute="connected-as-host,static"
++    options:dynamic-routing-redistribute="connected-as-host,static,nat"
+ check_row_count Advertised_Route 2
+ check_column 10.0.0.1 Advertised_Route ip_prefix \
+     datapath=$datapath logical_port=$sw0
+@@ -15514,14 +15522,14 @@ check_column $lr1 Advertised_Route tracked_port \
+ # Adding a NAT rule to lr1 will advertise it as well.
+ check ovn-nbctl --wait=sb lr-nat-add lr1 dnat_and_snat 10.0.0.100 192.168.0.1
+ check_row_count Advertised_Route 5
+-check_row_count Advertised_Route 4 tracked_port!='[[]]'
+-check_column $lr1 Advertised_Route tracked_port \
++check_row_count Advertised_Route 3 tracked_port!='[[]]'
++check_column '' Advertised_Route tracked_port \
+     datapath=$datapath logical_port=$sw0 ip_prefix=10.0.0.100
+ 
+ # Adding a static route to lr1 will be advertised just normally.
+ check ovn-nbctl --wait=sb lr-route-add lr0 172.16.0.0/24 10.0.0.200
+ check_row_count Advertised_Route 6
+-check_row_count Advertised_Route 4 tracked_port!='[[]]'
++check_row_count Advertised_Route 3 tracked_port!='[[]]'
+ check_row_count Advertised_Route 1 datapath=$datapath logical_port=$sw0 \
+     ip_prefix=172.16.0.0/24
+ 
+@@ -15530,16 +15538,16 @@ check_row_count Advertised_Route 1 datapath=$datapath logical_port=$sw0 \
+ check ovn-nbctl lr-add lr2
+ check ovn-nbctl lrp-add lr0 lr0-lr2 00:00:00:02:ff:01 10.10.0.1/24 peer=lr2-lr0
+ check ovn-nbctl set Logical_Router_Port lr0-lr2 \
+-    options:dynamic-routing-redistribute="connected-as-host,static"
++    options:dynamic-routing-redistribute="connected-as-host,static,nat"
+ lr0lr2=$(fetch_column port_binding _uuid logical_port=lr0-lr2)
+ check ovn-nbctl lrp-add lr2 lr2-lr0 00:00:00:02:ff:02 10.10.0.2/24 peer=lr0-lr2
+ lr2lr0=$(fetch_column port_binding _uuid logical_port=lr2-lr0)
+ check ovn-nbctl lrp-add lr2 lr2-sw1 00:00:00:02:ff:03 10.11.0.1/24
+ check ovn-nbctl --wait=sb lr-nat-add lr2 dnat_and_snat 10.10.0.20 10.20.0.123
+ check_row_count Advertised_Route 8
+-check_row_count Advertised_Route 6 tracked_port!='[[]]'
++check_row_count Advertised_Route 4 tracked_port!='[[]]'
+ check_row_count Advertised_Route 1 datapath=$datapath logical_port=$lr0lr2 \
+-    ip_prefix=10.10.0.20 tracked_port=$lr2lr0
++    ip_prefix=10.10.0.20 tracked_port='[[]]'
+ 
+ # Add a directly connected switch and make sure that northd is not confused.
+ # The IP on a switch-switch port should be advertised.
+@@ -15552,7 +15560,7 @@ check ovn-nbctl --wait=sb lsp-set-addresses sw0-sw1 \
+     "11:aa:bb:cc:dd:ee 10.0.0.42"
+ sw0sw1=$(fetch_column port_binding _uuid logical_port=sw0-sw1)
+ check_row_count Advertised_Route 9
+-check_row_count Advertised_Route 7 tracked_port!='[[]]'
++check_row_count Advertised_Route 5 tracked_port!='[[]]'
+ check_column $sw0sw1 Advertised_Route tracked_port \
+     datapath=$datapath logical_port=$sw0 ip_prefix=10.0.0.42
+ 
+diff --git a/tests/ovn.at b/tests/ovn.at
+index 1f2614c0a..6dd56861b 100644
+--- a/tests/ovn.at
++++ b/tests/ovn.at
+@@ -2235,10 +2235,10 @@ mac_cache_use;
+ 
+ # ct_nw_dst()
+ reg1 = ct_nw_dst();
+-    encodes as set_field:0->reg1,resubmit(,OFTABLE_CT_ORIG_NW_DST_LOAD),move:NXM_NX_REG1[[]]->NXM_NX_XXREG0[[64..95]]
++    encodes as set_field:0->reg4,resubmit(,OFTABLE_CT_ORIG_NW_DST_LOAD),move:NXM_NX_REG4[[]]->NXM_NX_XXREG0[[64..95]]
+ 
+ xreg1[[3..34]] = ct_nw_dst();
+-    encodes as set_field:0->reg1,resubmit(,OFTABLE_CT_ORIG_NW_DST_LOAD),move:NXM_NX_REG1[[]]->NXM_NX_XXREG0[[3..34]]
++    encodes as set_field:0->reg4,resubmit(,OFTABLE_CT_ORIG_NW_DST_LOAD),move:NXM_NX_REG4[[]]->NXM_NX_XXREG0[[3..34]]
+ 
+ reg1[[3..34]] = ct_nw_dst();
+     Cannot select bits 3 to 34 of 32-bit field reg1.
+@@ -9755,10 +9755,9 @@ as hv1 ovs-appctl netdev-dummy/receive hv1-ls1lp2 $packet
+ # ARP packet should be received with Target IP Address set to 192.168.1.254 and
+ # not 8.8.8.8
+ 
+-$PYTHON "$ovs_srcdir/utilities/ovs-pcap.in" hv1/ls2lp2-tx.pcap | trim_zeros > packets
+ expected="fffffffffffff0000000000208060001080006040001f00000000002c0a80101000000000000c0a801fe"
+-echo $expected > expout
+-AT_CHECK([cat packets], [0], [expout])
++echo $expected > expected
++OVN_CHECK_PACKETS([hv1/ls2lp2-tx.pcap], [expected])
+ cat packets
+ 
+ OVN_CLEANUP([hv1])
+@@ -15903,6 +15902,7 @@ wait_column "$hv1_uuid" Port_Binding requested_chassis logical_port=migrator
+ wait_column "" Port_Binding additional_chassis logical_port=migrator
+ wait_column "" Port_Binding requested_additional_chassis logical_port=migrator
+ wait_for_ports_up
++check ovn-nbctl --wait=hv sync
+ 
+ # advertise location of ports through localnet port
+ send_garp hv1 migrator 2 "00:00:00:00:00:ff" "ff:ff:ff:ff:ff:ff" 10.0.0.100 10.0.0.100
+@@ -15981,7 +15981,7 @@ check_packets
+ reset_env
+ 
+ # Start port migration hv1 -> hv2: both hypervisors are now bound
+-check ovn-nbctl lsp-set-options migrator requested-chassis=hv1,hv2
++check ovn-nbctl --wait=hv lsp-set-options migrator requested-chassis=hv1,hv2
+ wait_for_ports_up
+ OVN_WAIT_PATCH_PORT_FLOWS(["public"], ["hv1"])
+ OVN_WAIT_PATCH_PORT_FLOWS(["public"], ["hv2"])
+@@ -21429,7 +21429,7 @@ echo $expected | ovstest test-ovn expr-to-packets > expected
+ OVN_CHECK_PACKETS([hv2/vif1-tx.pcap], [expected])
+ 
+ # Stop ovn-controller on hv2 with --restart flag
+-OVN_CONTROLLER_EXIT([hv2])
++OVN_CONTROLLER_EXIT([hv2],[--restart])
+ 
+ # Now send the packet again. This time, it should still arrive
+ OVS_WAIT_UNTIL([as hv1 ovs-appctl -t ovn-controller inject-pkt "$packet"])
+@@ -30425,7 +30425,7 @@ check test "$hvt2" -gt 0
+ # Kill ovn-controller on chassis hv3, so that it won't update nb_cfg.
+ # Then wait for 9 out of 10
+ sleep 1
+-OVN_CONTROLLER_EXIT([hv3])
++OVN_CONTROLLER_EXIT([hv3],[--restart])
+ wait_for_ports_up
+ check ovn-nbctl --wait=sb sync
+ wait_row_count Chassis_Private 9 name!=hv3 nb_cfg=2
+@@ -30685,6 +30685,7 @@ OVS_WAIT_UNTIL([
+     cr_lr0_public_ch=$(ovn-sbctl --bare --columns chassis list port_binding cr-lr0-public)
+     test "$cr_lr0_public_ch" = $hv3_uuid
+ ])
++check ovn-nbctl --wait=hv sync
+ 
+ test_arp_response 000020201213 $(ip_to_hex 172 16 0 100) hv3 hv1 hv2
+ test_arp_response 000020201213 $(ip_to_hex 172 16 0 101) hv3 hv1 hv2
+@@ -30698,6 +30699,7 @@ OVS_WAIT_UNTIL([
+     gw_router_ch=$(ovn-sbctl --bare --columns chassis list port_binding gw_router-public)
+     test "$gw_router_ch" = $hv1_uuid
+ ])
++check ovn-nbctl --wait=hv sync
+ 
+ # Send ARP request for the IP which belongs to gw_router
+ test_arp_response 000030303233 $(ip_to_hex 172 16 0 200) hv1 hv2 hv3
+@@ -36303,15 +36305,6 @@ send_icmp6_echo_req() {
+     as $hv ovs-appctl netdev-dummy/receive $dev $packet
+ }
+ 
+-send_na() {
+-    local hv=$1 dev=$2 hdst=$3 hsrc=$4 idst=$5 isrc=$6
+-    local packet=$(fmt_pkt "Ether(dst='${hdst}', src='${hsrc}')/ \
+-                            IPv6(dst='${idst}', src='${isrc}')/ \
+-                            ICMPv6ND_NA(tgt='${isrc}')/ \
+-                            ICMPv6NDOptDstLLAddr(lladdr='${hsrc}')")
+-    as $hv ovs-appctl netdev-dummy/receive $dev $packet
+-}
+-
+ dump_icmp() {
+     local hdst=$1 hsrc=$2 idst=$3 isrc=$4 ttl=$5 type=$6 chksum=$7
+     local packet=$(fmt_pkt "Ether(dst='${hdst}', src='${hsrc}')/ \
+@@ -36379,7 +36372,6 @@ dump_icmp 00:00:00:00:10:1a 00:00:00:00:10:00 192.168.10.100 192.168.20.2 253 0
+ OVN_CHECK_PACKETS_CONTAIN([hv1/public-tx.pcap], [expected])
+ 
+ wait_row_count mac_binding 1 ip="192.168.20.2" logical_port="gw-join"
+-n_arp=$(ovs-ofctl dump-flows br-int table=OFTABLE_MAC_CACHE_USE |awk '/arp_spa=192.168.20.2/{print substr($4,11,1)}')
+ 
+ OVS_WAIT_UNTIL([$(ovs-ofctl dump-flows br-int table=OFTABLE_MAC_BINDING | \
+                   sed 's/reg15=0x.,metadata=0x./reg15=<cleared>,metadata=<cleared>/g' | \
+@@ -36408,7 +36400,6 @@ check ovn-nbctl --wait=hv acl-del join
+ wait_row_count mac_binding 0
+ 
+ send_icmp6_echo_req hv1 public 00:00:00:00:10:00 00:00:00:00:50:01 fd12::2 fd11::64
+-send_na hv1 vif1 00:00:00:00:10:00 00:00:00:00:50:01 fd11::1 fd11::64
+ check_row_count mac_binding 1 mac=\"00:00:00:00:30:00\" ip=\"fd12::2\"
+ 
+ n_ipv6=$(ovs-ofctl dump-flows br-int table=OFTABLE_MAC_CACHE_USE |awk '/ipv6_src=fd12::2/{print substr($4,11,1)}')
+@@ -38007,7 +37998,7 @@ check_tunnel_port hv1 br-int hv2@192.168.0.2%192.168.0.1
+ check_tunnel_port hv2 br-int hv1@192.168.0.1%192.168.0.2
+ 
+ # Stop ovn-controller on hv1
+-OVN_CONTROLLER_EXIT([hv1])
++OVN_CONTROLLER_EXIT([hv1],[--restart])
+ 
+ # The tunnel should remain intact
+ check_tunnel_port hv1 br-int hv2@192.168.0.2%192.168.0.1
+@@ -38036,7 +38027,7 @@ check_tunnel_port hv2 br-int1 hv1@192.168.0.1%192.168.0.2
+ check grep -q "Clearing old tunnel port \"ovn-hv1-0\" (hv1@192.168.0.1%192.168.0.2) from bridge \"br-int\"" hv2/ovn-controller.log
+ 
+ # Stop ovn-controller on hv1
+-OVN_CONTROLLER_EXIT([hv1])
++OVN_CONTROLLER_EXIT([hv1],[--restart])
+ 
+ # The tunnel should remain intact
+ check_tunnel_port hv1 br-int1 hv2@192.168.0.2%192.168.0.1
+@@ -38126,7 +38117,7 @@ prev_id2=$(ovs-vsctl --bare --columns _uuid find port external_ids:ovn-chassis-i
+ # The hv2 is running we can remove the override file
+ rm -f ${OVN_SYSCONFDIR}/system-id-override
+ 
+-OVN_CONTROLLER_EXIT([hv1])
++OVN_CONTROLLER_EXIT([hv1],[--restart])
+ 
+ # for some reason SSL/TLS ovsdb configuration overrides CLI, so
+ # delete ssl config from ovsdb to give CLI arguments priority
+@@ -38925,7 +38916,7 @@ AT_CHECK([grep -c "NXT_CT_FLUSH_ZONE" hv1/ovs-vswitchd.log], [0], [dnl
+ ])
+ 
+ AS_BOX([Check conversion from UUID - restart])
+-OVN_CONTROLLER_EXIT([hv1])
++OVN_CONTROLLER_EXIT([hv1],[--restart])
+ 
+ replace_with_uuid lr0
+ replace_with_uuid sw0
+@@ -40574,6 +40565,157 @@ OVN_CHECK_PACKETS([hv/vif1-tx.pcap], [expected-vif1])
+ AT_CLEANUP
+ ])
+ 
++dnl This test checks that the megaflows translated by ovs-vswitchd don't
++dnl have extensive matches on external IP addresses for simple routing.
++OVN_FOR_EACH_NORTHD([
++AT_SETUP([IPv4/v6 routing to external - megaflow check for src/dst matches])
++AT_SKIP_IF([test $HAVE_SCAPY = no])
++ovn_start
++
++check ovn-nbctl ls-add sw0
++
++check ovn-nbctl lsp-add sw0 vm0
++check ovn-nbctl lsp-set-addresses vm0 "f0:00:0f:01:02:03 10.0.0.3 1000::3"
++
++check ovn-nbctl ls-add sw1
++
++check ovn-nbctl lsp-add sw1 ext
++check ovn-nbctl lsp-set-addresses ext unknown
++check ovn-nbctl lsp-set-type ext localnet
++check ovn-nbctl lsp-set-options ext network_name=phys
++
++check ovn-nbctl lr-add lr0
++
++check ovn-nbctl lrp-add lr0 lr0-sw0 fa:16:3e:00:00:01 10.0.0.250/24 1000::f0/64
++check ovn-nbctl lsp-add sw0 sw0-lr0
++check ovn-nbctl lsp-set-type sw0-lr0 router
++check ovn-nbctl lsp-set-addresses sw0-lr0 router
++check ovn-nbctl lsp-set-options sw0-lr0 router-port=lr0-sw0
++
++check ovn-nbctl lrp-add lr0 lr0-sw1 fa:16:3e:00:00:02 20.0.0.250/24 2000::f0/64
++check ovn-nbctl lsp-add sw1 sw1-lr0
++check ovn-nbctl lsp-set-type sw1-lr0 router
++check ovn-nbctl lsp-set-addresses sw1-lr0 router
++check ovn-nbctl lsp-set-options sw1-lr0 router-port=lr0-sw1
++
++dnl Add default routes for the external gateway.
++check ovn-nbctl lr-route-add lr0 "0.0.0.0/0" 20.0.0.254 lr0-sw1
++check ovn-nbctl lr-route-add lr0 "::/0" 2000::fe lr0-sw1
++
++net_add n1
++sim_add hv
++as hv
++check ovs-vsctl add-br br-phys
++ovn_attach n1 br-phys 192.168.0.1
++check ovs-vsctl set open . external-ids:ovn-bridge-mappings=phys:br-phys
++check ovs-vsctl add-port br-int vif1 -- \
++    set Interface vif1 external-ids:iface-id=vm0 \
++    options:tx_pcap=hv/vif1-tx.pcap \
++    options:rxq_pcap=hv/vif1-rx.pcap \
++    ofport-request=1
++
++check ovn-nbctl --wait=sb sync
++wait_for_ports_up
++
++dnl Create MAC binding entries for the external gateway, so OVN doesn't need
++dnl to ARP/ND for it.
++lr0_dp=$(fetch_column Datapath_Binding _uuid external_ids:name=lr0)
++check_uuid ovn-sbctl create mac_binding datapath=$lr0_dp logical_port=lr0-sw1 \
++    ip=\"2000::fe\" mac=\"f0:00:0f:01:02:fe\"
++check_uuid ovn-sbctl create mac_binding datapath=$lr0_dp logical_port=lr0-sw1 \
++    ip=\"20.0.0.254\" mac=\"f0:00:0f:01:02:fe\"
++check ovn-nbctl --wait=hv sync
++
++AS_BOX([IPv6 - from external to vm0])
++packet=$(fmt_pkt "Ether(dst='fa:16:3e:00:00:02', src='f0:00:0f:01:02:fe')/ \
++                  IPv6(dst='1000::3', src='3000::4', hlim=64)/ \
++                  UDP(sport=53, dport=4369)")
++as hv
++ovs-appctl ofproto/trace br-phys in_port=br-phys_n1 $packet --names > ext_ip6_ofproto_trace.txt
++check ovs-appctl netdev-dummy/receive br-phys_n1 $packet
++
++AT_CAPTURE_FILE([ext_ip6_ofproto_trace.txt])
++
++dnl Make sure the datapath flow doesn't match on a full external address.
++AT_CHECK([grep Megaflow ext_ip6_ofproto_trace.txt], [0], [stdout])
++AT_CHECK([grep Megaflow ext_ip6_ofproto_trace.txt | grep -q '3000::4'], [1])
++
++dnl Make sure that the packet was received by vm0.  The L2 addresses and the
++dnl hop limit will be different since the packet was routed.
++packet=$(fmt_pkt "Ether(dst='f0:00:0f:01:02:03', src='fa:16:3e:00:00:01')/ \
++                  IPv6(dst='1000::3', src='3000::4', hlim=63)/ \
++                  UDP(sport=53, dport=4369)")
++echo $packet >> expected-vif1
++OVN_CHECK_PACKETS([hv/vif1-tx.pcap], [expected-vif1])
++
++AS_BOX([IPv6 - from vm0 to external])
++packet=$(fmt_pkt "Ether(dst='fa:16:3e:00:00:01', src='f0:00:0f:01:02:03')/ \
++                  IPv6(dst='3000::4', src='1000::3', hlim=64)/ \
++                  UDP(sport=53, dport=4369)")
++as hv
++ovs-appctl ofproto/trace br-int in_port=vif1 $packet --names > vm0_ip6_ofproto_trace.txt
++check ovs-appctl netdev-dummy/receive vif1 $packet
++
++AT_CAPTURE_FILE([vm0_ip6_ofproto_trace.txt])
++
++dnl Make sure the datapath flow doesn't match on a full external address.
++AT_CHECK([grep Megaflow vm0_ip6_ofproto_trace.txt], [0], [stdout])
++AT_CHECK([grep Megaflow vm0_ip6_ofproto_trace.txt | grep -q '3000::4'], [1])
++
++dnl Make sure that the packet was received externally.  The L2 addresses and
++dnl the hop limit will be different since the packet was routed.
++packet=$(fmt_pkt "Ether(dst='f0:00:0f:01:02:fe', src='fa:16:3e:00:00:02')/ \
++                  IPv6(dst='3000::4', src='1000::3', hlim=63)/ \
++                  UDP(sport=53, dport=4369)")
++echo $packet >> expected-ext
++OVN_CHECK_PACKETS([hv/br-phys_n1-tx.pcap], [expected-ext])
++
++AS_BOX([IPv4 - from external to vm0])
++packet=$(fmt_pkt "Ether(dst='fa:16:3e:00:00:02', src='f0:00:0f:01:02:fe')/ \
++                  IP(dst='10.0.0.3', src='30.0.0.4', ttl=64)/ \
++                  UDP(sport=53, dport=4369)")
++as hv
++ovs-appctl ofproto/trace br-phys in_port=br-phys_n1 $packet --names > ext_ip4_ofproto_trace.txt
++check ovs-appctl netdev-dummy/receive br-phys_n1 $packet
++
++AT_CAPTURE_FILE([ext_ip4_ofproto_trace.txt])
++
++dnl Make sure the datapath flow doesn't match on a full external address.
++AT_CHECK([grep Megaflow ext_ip4_ofproto_trace.txt], [0], [stdout])
++AT_CHECK([grep Megaflow ext_ip4_ofproto_trace.txt | grep -q '30.0.0.4'], [1])
++
++dnl Make sure that the packet was received by vm0.  The L2 addresses and the
++dnl hop limit will be different since the packet was routed.
++packet=$(fmt_pkt "Ether(dst='f0:00:0f:01:02:03', src='fa:16:3e:00:00:01')/ \
++                  IP(dst='10.0.0.3', src='30.0.0.4', ttl=63)/ \
++                  UDP(sport=53, dport=4369)")
++echo $packet >> expected-vif1
++OVN_CHECK_PACKETS([hv/vif1-tx.pcap], [expected-vif1])
++
++AS_BOX([IPv4 - from vm0 to external])
++packet=$(fmt_pkt "Ether(dst='fa:16:3e:00:00:01', src='f0:00:0f:01:02:03')/ \
++                  IP(dst='30.0.0.4', src='10.0.0.3', ttl=64)/ \
++                  UDP(sport=53, dport=4369)")
++as hv
++ovs-appctl ofproto/trace br-int in_port=vif1 $packet --names > vm0_ip4_ofproto_trace.txt
++check ovs-appctl netdev-dummy/receive vif1 $packet
++
++AT_CAPTURE_FILE([vm0_ip4_ofproto_trace.txt])
++
++dnl Make sure the datapath flow doesn't match on a full external address.
++AT_CHECK([grep Megaflow vm0_ip4_ofproto_trace.txt], [0], [stdout])
++AT_CHECK([grep Megaflow vm0_ip4_ofproto_trace.txt | grep -q '30.0.0.4'], [1])
++
++dnl Make sure that the packet was received externally.  The L2 addresses and
++dnl the hop limit will be different since the packet was routed.
++packet=$(fmt_pkt "Ether(dst='f0:00:0f:01:02:fe', src='fa:16:3e:00:00:02')/ \
++                  IP(dst='30.0.0.4', src='10.0.0.3', ttl=63)/ \
++                  UDP(sport=53, dport=4369)")
++echo $packet >> expected-ext
++OVN_CHECK_PACKETS([hv/br-phys_n1-tx.pcap], [expected-ext])
++
++AT_CLEANUP
++])
+ 
+ OVN_FOR_EACH_NORTHD([
+ AT_SETUP([Multichassis port I-P processing])
+diff --git a/tests/ovs-macros.at b/tests/ovs-macros.at
+index 25b34791a..6a3dc51dc 100644
+--- a/tests/ovs-macros.at
++++ b/tests/ovs-macros.at
+@@ -382,7 +382,15 @@ dnl Cleanup commands are executed in the reverse order of calls to this
+ dnl function.
+ m4_divert_text([PREPARE_TESTS], [dnl
+ on_exit () {
+-    (echo "$1"; cat cleanup) > cleanup.tmp
++    if [ echo "$1" | grep -qe '^ovn-nbctl' ] ; then
++      (echo "test -e ovn-nb/ovn-nb.sock && $1"; cat cleanup;) > cleanup.tmp
++    elif [ echo "$1" | grep -qe '^ovn-sbctl' ]; then
++      (echo "test -e ovn-sb/ovn-sb.sock && $1"; cat cleanup) > cleanup.tmp
++    elif [ echo "$1" | grep -qe '^ovs-ofctl' -qe '^ovs-dpctl' ]; then
++      (echo "test -e $OVS_RUNDIR/ovs-vswitchd.pid && $1"; cat cleanup) > cleanup.tmp
++    else
++      (echo "$1"; cat cleanup) > cleanup.tmp
++    fi
+     mv cleanup.tmp cleanup
+ }
+ ])
+diff --git a/tests/system-common-macros.at b/tests/system-common-macros.at
+index fbedc380e..93979ff62 100644
+--- a/tests/system-common-macros.at
++++ b/tests/system-common-macros.at
+@@ -571,3 +571,19 @@ m4_define([VRF_RESERVE],
+      ip link del "ovnvrf$1"
+     ]
+ )
++
++# OVN_ROUTE_EQUAL([vrf], [string to compare])
++#
++# Will dump all v4 routes in the mentioned vrf. Trailing spaces will be removed
++# and "proto 84" is converted to "proto ovn" for compatibility.
++m4_define([OVN_ROUTE_EQUAL],
++  [OVS_WAIT_UNTIL_EQUAL([ip route list vrf $1 | sed -e 's|[[[[:space:]]]]*$||g' -e 's|proto 84|proto ovn|'], [$2])
++])
++
++# OVN_ROUTE_V6_EQUAL([vrf], [string to compare])
++#
++# Will dump all v6 routes in the mentioned vrf. Trailing spaces will be removed
++# and "proto 84" is converted to "proto ovn" for compatibility.
++m4_define([OVN_ROUTE_V6_EQUAL],
++  [OVS_WAIT_UNTIL_EQUAL([ip -6 route list vrf $1 | sed -e 's|[[[[:space:]]]]*$||g' -e 's|proto 84|proto ovn|'], [$2])
++])
+diff --git a/tests/system-kmod-macros.at b/tests/system-kmod-macros.at
+index 0eebed815..87d5f414a 100644
+--- a/tests/system-kmod-macros.at
++++ b/tests/system-kmod-macros.at
+@@ -19,8 +19,7 @@ m4_define([OVS_TRAFFIC_VSWITCHD_START],
+   [AT_CHECK([modprobe openvswitch])
+    on_exit 'modprobe -r openvswitch'
+    m4_foreach([mod], [[vport_geneve], [vport_gre], [vport_lisp], [vport_stt], [vport_vxlan]],
+-              [modprobe -q mod || echo "Module mod not loaded."
+-               on_exit 'modprobe -q -r mod'
++              [modprobe mod && on_exit 'modprobe -r mod' || echo "Module mod not loaded."
+               ])
+    on_exit 'ovs-dpctl show | grep ovs-system && ovs-dpctl del-dp ovs-system'
+    on_exit 'test -e $OVS_RUNDIR/ovs-vswitchd.pid && ovs-appctl dpctl/flush-conntrack'
+@@ -64,8 +63,7 @@ m4_define([CONFIGURE_VETH_OFFLOADS],
+ m4_define([CHECK_CONNTRACK],
+      m4_foreach([mod], [[nf_conntrack_ipv4], [nf_conntrack_ipv6], [nf_nat_ftp],
+                         [nf_nat_tftp]],
+-                [modprobe mod || echo "Module mod not loaded."
+-                 on_exit 'modprobe -r mod'
++                [modprobe mod && on_exit 'modprobe -r mod' || echo "Module mod not loaded."
+                 ])
+      sysctl -w net.netfilter.nf_conntrack_helper=0
+      on_exit "${ovs_builddir}/tests/ovstest test-netlink-conntrack flush"
+diff --git a/tests/system-ovn-kmod.at b/tests/system-ovn-kmod.at
+index 8442297d9..76795b373 100644
+--- a/tests/system-ovn-kmod.at
++++ b/tests/system-ovn-kmod.at
+@@ -1771,3 +1771,128 @@ OVS_TRAFFIC_VSWITCHD_STOP(["/failed to query port patch-.*/d
+ /connection dropped.*/d"])
+ AT_CLEANUP
+ ])
++
++OVN_FOR_EACH_NORTHD([
++AT_SETUP([load balancing in gateway router - ensure hw-offload with LB and SNAT])
++AT_SKIP_IF([test $HAVE_NC = no])
++AT_KEYWORDS([lb])
++
++ovn_start
++OVS_TRAFFIC_VSWITCHD_START()
++ADD_BR([br-int])
++
++check ovs-vsctl \
++        -- set Open_vSwitch . external-ids:system-id=hv1 \
++        -- set Open_vSwitch . external-ids:ovn-remote=unix:$ovs_base/ovn-sb/ovn-sb.sock \
++        -- set Open_vSwitch . external-ids:ovn-encap-type=geneve \
++        -- set Open_vSwitch . external-ids:ovn-encap-ip=169.0.0.1 \
++        -- set bridge br-int fail-mode=secure other-config:disable-in-band=true
++
++start_daemon ovn-controller
++
++check ovn-nbctl lr-add lr \
++    -- set logical_router lr options:chassis=hv1
++check ovn-nbctl lrp-add lr lr-ls1 00:00:00:00:01:00 41.41.41.2/24
++check ovn-nbctl lrp-add lr lr-ls2 00:00:00:00:02:00 42.42.42.2/24
++check ovn-nbctl ls-add ls1
++check ovn-nbctl ls-add ls2
++
++check ovn-nbctl lsp-add ls1 ls1-lr
++check ovn-nbctl lsp-set-addresses ls1-lr 00:00:00:00:01:00
++check ovn-nbctl lsp-set-type ls1-lr router
++check ovn-nbctl lsp-set-options ls1-lr router-port=lr-ls1
++check ovn-nbctl lsp-add ls1 vm1
++check ovn-nbctl lsp-set-addresses vm1 00:00:00:00:00:01
++
++check ovn-nbctl lsp-add ls2 ls2-lr
++check ovn-nbctl lsp-set-addresses ls2-lr 00:00:00:00:02:00
++check ovn-nbctl lsp-set-type ls2-lr router
++check ovn-nbctl lsp-set-options ls2-lr router-port=lr-ls2
++check ovn-nbctl lsp-add ls2 vm2
++check ovn-nbctl lsp-set-addresses vm2 00:00:00:00:00:02
++
++dnl LB using the router IP connected to vm2 as VIP.
++check ovn-nbctl lb-add lb-test 42.42.42.2:8080 41.41.41.1:8080 tcp \
++    -- lr-lb-add lr lb-test
++
++dnl SNAT everything coming from vm1 to the router IP (towards vm2).
++check ovn-nbctl lr-nat-add lr snat 42.42.42.2 41.41.41.1
++
++ADD_NAMESPACES(vm1)
++ADD_VETH(vm1, vm1, br-int, "41.41.41.1/24", "00:00:00:00:00:01", "41.41.41.2")
++
++ADD_NAMESPACES(vm2)
++ADD_VETH(vm2, vm2, br-int, "42.42.42.1/24", "00:00:00:00:00:02", "42.42.42.2")
++
++dnl Start a server on vm1.
++NETNS_DAEMONIZE([vm1], [nc -l -k 41.41.41.1 8080], [vm1.pid])
++
++dnl Wait for ovn-controller to catch up.
++wait_for_ports_up
++check ovn-nbctl --wait=hv sync
++
++ovs-appctl revalidator/pause
++on_exit 'ovs-appctl revalidator/resume'
++NS_CHECK_EXEC([vm2], [nc -z 42.42.42.2 8080], 0, [ignore], [ignore])
++
++dnl For each DP flow with ct action, make sure a CT entry exists as established
++dnl for the zone the ct action is taken. Otherwise it means HW offload is
++dnl broken.
++check_flow_assured() {
++    local flow_str="$1"
++    local src_ip dst_ip
++
++    # extract only unmasked IPv4 src/dst
++    ipv4_src_dst=$(awk -F 'ipv4\\(src=' '{ print $2 }' <<< "$flow_str" | awk -F ',proto=' '{print $1}')
++    src_ip=$(awk -F ',dst=' '{ print $1 }' <<< "$ipv4_src_dst")
++    dst_ip=$(awk -F ',dst=' '{ print $2 }' <<< "$ipv4_src_dst")
++
++    if test "${src_ip#*/}" != "$src_ip"; then
++        src_ip=""
++    fi
++    if test "${dst_ip#*/}" != "$dst_ip"; then
++        dst_ip=""
++    fi
++
++    if test -z "$src_ip" && test -z "$dst_ip"; then
++        return
++    fi
++
++    zone=$(awk -F 'zone=' '{ print $2 }' <<< "$flow_str" | awk -F ',' '{print $1}')
++    echo Check if a conntrack entry exists for src=$src_ip, dst=$dst_ip, zone=$zone
++
++    if test -n "$src_ip" && test -n "$dst_ip"; then
++        AT_CHECK([grep -F "$src_ip" conntrack_file | grep -F "$dst_ip" | grep "zone=$zone" | grep -q "ASSURED"])
++    elif test -n "$src_ip"; then
++        AT_CHECK([grep -F "$src_ip" conntrack_file | grep "zone=$zone" | grep -q "ASSURED"])
++    else
++        AT_CHECK([grep -F "$dst_ip" conntrack_file | grep "zone=$zone" | grep -q "ASSURED"])
++    fi
++}
++
++ovs-appctl dpctl/dump-conntrack -m > conntrack_file
++
++ovs-appctl dpctl/dump-flows -m \
++    | grep 'ct(' \
++    | while read -r flow; do
++        check_flow_assured "$flow"
++done
++
++ovs-appctl revalidator/resume
++
++OVS_APP_EXIT_AND_WAIT([ovn-controller])
++
++as ovn-sb
++OVS_APP_EXIT_AND_WAIT([ovsdb-server])
++
++as ovn-nb
++OVS_APP_EXIT_AND_WAIT([ovsdb-server])
++
++as northd
++OVS_APP_EXIT_AND_WAIT([ovn-northd])
++
++as
++OVS_TRAFFIC_VSWITCHD_STOP(["/failed to query port patch-.*/d
++/connection dropped.*/d"])
++AT_CLEANUP
++])
+diff --git a/tests/system-ovn.at b/tests/system-ovn.at
+index ada0d97b7..7c7ae3dba 100644
+--- a/tests/system-ovn.at
++++ b/tests/system-ovn.at
+@@ -12472,86 +12472,6 @@ OVS_TRAFFIC_VSWITCHD_STOP(["/failed to query port patch-.*/d
+ /connection dropped.*/d"])
+ AT_CLEANUP
+ 
+-OVN_FOR_EACH_NORTHD([
+-AT_SETUP([load balancing in gateway router - client behind LB with SNAT])
+-AT_SKIP_IF([test $HAVE_NC = no])
+-AT_KEYWORDS([lb])
+-
+-ovn_start
+-OVS_TRAFFIC_VSWITCHD_START()
+-ADD_BR([br-int])
+-
+-check ovs-vsctl \
+-        -- set Open_vSwitch . external-ids:system-id=hv1 \
+-        -- set Open_vSwitch . external-ids:ovn-remote=unix:$ovs_base/ovn-sb/ovn-sb.sock \
+-        -- set Open_vSwitch . external-ids:ovn-encap-type=geneve \
+-        -- set Open_vSwitch . external-ids:ovn-encap-ip=169.0.0.1 \
+-        -- set bridge br-int fail-mode=secure other-config:disable-in-band=true
+-
+-start_daemon ovn-controller
+-
+-check ovn-nbctl lr-add lr \
+-    -- set logical_router lr options:chassis=hv1
+-check ovn-nbctl lrp-add lr lr-ls1 00:00:00:00:01:00 41.41.41.2/24
+-check ovn-nbctl lrp-add lr lr-ls2 00:00:00:00:02:00 42.42.42.2/24
+-check ovn-nbctl ls-add ls1
+-check ovn-nbctl ls-add ls2
+-
+-check ovn-nbctl lsp-add ls1 ls1-lr
+-check ovn-nbctl lsp-set-addresses ls1-lr 00:00:00:00:01:00
+-check ovn-nbctl lsp-set-type ls1-lr router
+-check ovn-nbctl lsp-set-options ls1-lr router-port=lr-ls1
+-check ovn-nbctl lsp-add ls1 vm1
+-check ovn-nbctl lsp-set-addresses vm1 00:00:00:00:00:01
+-
+-check ovn-nbctl lsp-add ls2 ls2-lr
+-check ovn-nbctl lsp-set-addresses ls2-lr 00:00:00:00:02:00
+-check ovn-nbctl lsp-set-type ls2-lr router
+-check ovn-nbctl lsp-set-options ls2-lr router-port=lr-ls2
+-check ovn-nbctl lsp-add ls2 vm2
+-check ovn-nbctl lsp-set-addresses vm2 00:00:00:00:00:02
+-
+-dnl LB using the router IP connected to vm2 as VIP.
+-check ovn-nbctl lb-add lb-test 42.42.42.2:8080 41.41.41.1:8080 tcp \
+-    -- lr-lb-add lr lb-test
+-
+-dnl SNAT everything coming from vm1 to the router IP (towards vm2).
+-check ovn-nbctl lr-nat-add lr snat 42.42.42.2 41.41.41.1
+-
+-ADD_NAMESPACES(vm1)
+-ADD_VETH(vm1, vm1, br-int, "41.41.41.1/24", "00:00:00:00:00:01", "41.41.41.2")
+-
+-ADD_NAMESPACES(vm2)
+-ADD_VETH(vm2, vm2, br-int, "42.42.42.1/24", "00:00:00:00:00:02", "42.42.42.2")
+-
+-dnl Start a server on vm2.
+-NETNS_DAEMONIZE([vm2], [nc -l -k 42.42.42.1 80], [vm2.pid])
+-
+-dnl Wait for ovn-controller to catch up.
+-wait_for_ports_up
+-check ovn-nbctl --wait=hv sync
+-
+-dnl Test the connection originating something that uses the same source port
+-dnl as the LB VIP.
+-NS_CHECK_EXEC([vm1], [nc -z -p 8080 42.42.42.1 80], 0, [ignore], [ignore])
+-
+-OVS_APP_EXIT_AND_WAIT([ovn-controller])
+-
+-as ovn-sb
+-OVS_APP_EXIT_AND_WAIT([ovsdb-server])
+-
+-as ovn-nb
+-OVS_APP_EXIT_AND_WAIT([ovsdb-server])
+-
+-as northd
+-OVS_APP_EXIT_AND_WAIT([ovn-northd])
+-
+-as
+-OVS_TRAFFIC_VSWITCHD_STOP(["/failed to query port patch-.*/d
+-/connection dropped.*/d"])
+-AT_CLEANUP
+-])
+-
+ OVN_FOR_EACH_NORTHD([
+ AT_SETUP([load balancing affinity sessions - auto clear learnt flows])
+ AT_SKIP_IF([test $HAVE_NC = no])
+@@ -16108,7 +16028,7 @@ blackhole 198.51.100.0/24 proto 84 metric 1000])
+ # The last 3 of them are local to the current chassis so we expect a better
+ # prio.
+ check ovn-nbctl --wait=hv set Logical_Router_Port internet-public \
+-    options:dynamic-routing-redistribute="connected-as-host,static"
++    options:dynamic-routing-redistribute="connected-as-host,static,nat"
+ 
+ OVS_WAIT_UNTIL_EQUAL([ip route list vrf ovnvrf1337 | awk '{$1=$1};1'], [dnl
+ blackhole 192.0.2.1 proto 84 metric 1000
+@@ -16250,9 +16170,8 @@ blackhole 198.51.100.0/24 proto 84 metric 1000
+ 233.252.0.0/24 via 192.168.10.10 dev lo onlink
+ 233.253.0.0/24 via 192.168.20.20 dev hv1-mll onlink])
+ 
+-# Stoping with --restart will not touch the routes.
+-check ovn-appctl -t ovn-controller exit --restart
+-OVS_WAIT_UNTIL([test "$(ovn-appctl -t ovn-controller debug/status)" != "running"])
++# Stopping with --restart will not touch the routes.
++OVN_CONTROLLER_EXIT([],[--restart])
+ OVS_WAIT_UNTIL_EQUAL([ip route list vrf ovnvrf1338 | awk '{$1=$1};1'], [dnl
+ blackhole 192.0.2.1 proto 84 metric 1000
+ blackhole 192.0.2.2 proto 84 metric 100
+@@ -16472,7 +16391,7 @@ blackhole 198.51.100.0/24 proto 84 metric 1000])
+ # The last 3 of them are local to the current chassis so we expect a better
+ # prio.
+ check ovn-nbctl --wait=hv set Logical_Router_Port internet-public \
+-    options:dynamic-routing-redistribute="connected-as-host,static"
++    options:dynamic-routing-redistribute="connected-as-host,static,nat"
+ 
+ OVS_WAIT_UNTIL_EQUAL([ip route list vrf ovnvrf1337 | awk '{$1=$1};1'], [dnl
+ blackhole 192.0.2.1 proto 84 metric 100
+@@ -16597,9 +16516,8 @@ blackhole 198.51.100.0/24 proto 84 metric 1000
+ 233.252.0.0/24 via 192.168.10.10 dev lo onlink
+ 233.253.0.0/24 via 192.168.20.20 dev hv1-mll onlink])
+ 
+-# Stoping with --restart will not touch the routes.
+-check ovn-appctl -t ovn-controller exit --restart
+-OVS_WAIT_UNTIL([test "$(ovn-appctl -t ovn-controller debug/status)" != "running"])
++# Stopping with --restart will not touch the routes.
++OVN_CONTROLLER_EXIT([],[--restart])
+ OVS_WAIT_UNTIL_EQUAL([ip route list vrf ovnvrf1337 | awk '{$1=$1};1'], [dnl
+ blackhole 192.0.2.1 proto 84 metric 100
+ blackhole 192.0.2.2 proto 84 metric 100
+@@ -16748,6 +16666,29 @@ OVS_WAIT_UNTIL_EQUAL([ip route list vrf ovnvrf$vrf | awk '{$1=$1};1'], [dnl
+ blackhole 10.42.10.10 proto 84 metric 1000
+ blackhole 172.16.1.150 proto 84 metric 1000])
+ 
++# Set LR/LRP.options.dynamic-routing-redistribute-local-only=true
++# and verify that lower priority routes are not advertised anymore.
++check ovn-nbctl --wait=hv set logical_router_port r1-join \
++    options:dynamic-routing-redistribute-local-only=true
++
++OVN_ROUTE_EQUAL([ovnvrf$vrf], [dnl
++blackhole 172.16.1.150 proto ovn metric 1000])
++
++check ovn-nbctl --wait=hv remove logical_router_port r1-join     \
++    options dynamic-routing-redistribute-local-only              \
++    -- set logical_router R1                                     \
++            options:dynamic-routing-redistribute-local-only=true
++
++OVN_ROUTE_EQUAL([ovnvrf$vrf], [dnl
++blackhole 172.16.1.150 proto ovn metric 1000])
++
++check ovn-nbctl --wait=hv remove logical_router R1  \
++    options dynamic-routing-redistribute-local-only
++
++OVN_ROUTE_EQUAL([ovnvrf$vrf], [dnl
++blackhole 10.42.10.10 proto ovn metric 1000
++blackhole 172.16.1.150 proto ovn metric 1000])
++
+ OVS_APP_EXIT_AND_WAIT([ovn-controller])
+ 
+ # Ensure system resources are cleaned up.
+@@ -16886,6 +16827,29 @@ OVS_WAIT_UNTIL_EQUAL([ip -6 route list vrf ovnvrf$vrf | awk '{$1=$1};1'], [dnl
+ blackhole 2001:db8:1001::150 dev lo proto 84 metric 1000 pref medium
+ blackhole 2001:db8:3001::150 dev lo proto 84 metric 1000 pref medium])
+ 
++# Set LR/LRP.options.dynamic-routing-redistribute-local-only=true
++# and verify that lower priority routes are not advertised anymore.
++check ovn-nbctl --wait=hv set logical_router_port r1-join \
++    options:dynamic-routing-redistribute-local-only=true
++
++OVN_ROUTE_V6_EQUAL([ovnvrf$vrf], [dnl
++blackhole 2001:db8:1001::150 dev lo proto ovn metric 1000 pref medium])
++
++check ovn-nbctl --wait=hv remove logical_router_port r1-join     \
++    options dynamic-routing-redistribute-local-only              \
++    -- set logical_router R1                                     \
++            options:dynamic-routing-redistribute-local-only=true
++
++OVN_ROUTE_V6_EQUAL([ovnvrf$vrf], [dnl
++blackhole 2001:db8:1001::150 dev lo proto ovn metric 1000 pref medium])
++
++check ovn-nbctl --wait=hv remove logical_router R1  \
++    options dynamic-routing-redistribute-local-only
++
++OVN_ROUTE_V6_EQUAL([ovnvrf$vrf], [dnl
++blackhole 2001:db8:1001::150 dev lo proto ovn metric 1000 pref medium
++blackhole 2001:db8:3001::150 dev lo proto ovn metric 1000 pref medium])
++
+ OVS_APP_EXIT_AND_WAIT([ovn-controller])
+ 
+ # Ensure system resources are cleaned up.
+@@ -17044,6 +17008,35 @@ blackhole 10.42.10.13 proto 84 metric 1000
+ blackhole 172.16.1.10 proto 84 metric 1000
+ blackhole 172.16.1.11 proto 84 metric 1000])
+ 
++# Set LR/LRP.options.dynamic-routing-redistribute-local-only=true
++# and verify that lower priority routes are not advertised anymore.
++check ovn-nbctl --wait=hv set logical_router_port r1-join \
++    options:dynamic-routing-redistribute-local-only=true
++
++OVN_ROUTE_EQUAL([ovnvrf$vrf], [dnl
++blackhole 172.16.1.10 proto ovn metric 1000
++blackhole 172.16.1.11 proto ovn metric 1000])
++
++check ovn-nbctl --wait=hv remove logical_router_port r1-join     \
++    options dynamic-routing-redistribute-local-only              \
++    -- set logical_router R1                                     \
++            options:dynamic-routing-redistribute-local-only=true
++
++OVN_ROUTE_EQUAL([ovnvrf$vrf], [dnl
++blackhole 172.16.1.10 proto ovn metric 1000
++blackhole 172.16.1.11 proto ovn metric 1000])
++
++check ovn-nbctl --wait=hv remove logical_router R1  \
++    options dynamic-routing-redistribute-local-only
++
++OVN_ROUTE_EQUAL([ovnvrf$vrf], [dnl
++blackhole 10.42.10.10 proto ovn metric 1000
++blackhole 10.42.10.11 proto ovn metric 1000
++blackhole 10.42.10.12 proto ovn metric 1000
++blackhole 10.42.10.13 proto ovn metric 1000
++blackhole 172.16.1.10 proto ovn metric 1000
++blackhole 172.16.1.11 proto ovn metric 1000])
++
+ # Add "guest" LS connected the distributed router R2 and one "VM" called
+ # guest1.
+ # Also, connect R2 to ls-join via another DGW.
+@@ -17247,6 +17240,35 @@ blackhole 2001:db8:1004::151 dev lo proto 84 metric 1000 pref medium
+ blackhole 2001:db8:1004::152 dev lo proto 84 metric 1000 pref medium
+ blackhole 2001:db8:1004::153 dev lo proto 84 metric 1000 pref medium])
+ 
++# Set LR/LRP.options.dynamic-routing-redistribute-local-only=true
++# and verify that lower priority routes are not advertised anymore.
++check ovn-nbctl --wait=hv set logical_router_port r1-join \
++    options:dynamic-routing-redistribute-local-only=true
++
++OVN_ROUTE_V6_EQUAL([ovnvrf$vrf], [dnl
++blackhole 2001:db8:1003::150 dev lo proto ovn metric 1000 pref medium
++blackhole 2001:db8:1003::151 dev lo proto ovn metric 1000 pref medium])
++
++check ovn-nbctl --wait=hv remove logical_router_port r1-join     \
++    options dynamic-routing-redistribute-local-only              \
++    -- set logical_router R1                                     \
++            options:dynamic-routing-redistribute-local-only=true
++
++OVN_ROUTE_V6_EQUAL([ovnvrf$vrf], [dnl
++blackhole 2001:db8:1003::150 dev lo proto ovn metric 1000 pref medium
++blackhole 2001:db8:1003::151 dev lo proto ovn metric 1000 pref medium])
++
++check ovn-nbctl --wait=hv remove logical_router R1  \
++    options dynamic-routing-redistribute-local-only
++
++OVN_ROUTE_V6_EQUAL([ovnvrf$vrf], [dnl
++blackhole 2001:db8:1003::150 dev lo proto ovn metric 1000 pref medium
++blackhole 2001:db8:1003::151 dev lo proto ovn metric 1000 pref medium
++blackhole 2001:db8:1004::150 dev lo proto ovn metric 1000 pref medium
++blackhole 2001:db8:1004::151 dev lo proto ovn metric 1000 pref medium
++blackhole 2001:db8:1004::152 dev lo proto ovn metric 1000 pref medium
++blackhole 2001:db8:1004::153 dev lo proto ovn metric 1000 pref medium])
++
+ # Add "guest" LS connected the distributed router R2 and one "VM" called
+ # guest1.
+ # Also, connect R2 to ls-join via another DGW.
+@@ -17313,6 +17335,183 @@ OVS_TRAFFIC_VSWITCHD_STOP(["/failed to query port patch-.*/d
+ AT_CLEANUP
+ ])
+ 
++OVN_FOR_EACH_NORTHD([
++AT_SETUP([dynamic-routing - NAT IPs on DGP])
++AT_KEYWORDS([dynamic-routing])
++
++CHECK_VRF()
++CHECK_CONNTRACK()
++CHECK_CONNTRACK_NAT()
++
++vrf=1000
++VRF_RESERVE([$vrf])
++ovn_start
++OVS_TRAFFIC_VSWITCHD_START()
++ADD_BR([br-int])
++ADD_BR([br-ext], [set Bridge br-ext fail-mode=standalone])
++
++dnl Set external-ids in br-int needed for ovn-controller.
++check ovs-vsctl \
++    -- set Open_vSwitch . external-ids:system-id=hv1 \
++    -- set Open_vSwitch . external-ids:ovn-remote=unix:$ovs_base/ovn-sb/ovn-sb.sock \
++    -- set Open_vSwitch . external-ids:ovn-encap-type=geneve \
++    -- set Open_vSwitch . external-ids:ovn-encap-ip=169.0.0.1 \
++    -- set Open_vSwitch . external-ids:ovn-bridge-mappings=phynet:br-ext \
++    -- set bridge br-int fail-mode=secure other-config:disable-in-band=true
++
++dnl Start ovn-controller.
++start_daemon ovn-controller
++
++OVS_WAIT_WHILE([ip link | grep -q ovnvrf$vrf:.*UP])
++
++
++dnl Logical topology:
++dnl
++dnl   +----+                  +----+
++dnl   |vif1| (chassis=hv1)    |vif2| (chassis=hv2)
++dnl   +-+--+                  +-+--+
++dnl     |                       |
++dnl     +-----------------------+
++dnl     |
++dnl  +--+---+
++dnl  |LS sw0|
++dnl  +--+---+
++dnl     |
++dnl  +--+--+
++dnl  | LR  | (distributed DNAT_AND_SNAT for vif1 and vif2)
++dnl  | R1  |
++dnl  +--+--+
++dnl     |
++dnl +---+------+
++dnl |LS public1|
++dnl +---+------+
++dnl     |
++dnl  +--+--+
++dnl  | LR  | (dynamic-routing=true, dynamic-routing-redistribute=nat,lb)
++dnl  | R2  |
++dnl  +--+--+
++dnl     |
++dnl +---+------+
++dnl |LS public2|
++dnl +----------+
++
++ADD_NAMESPACES(vif1)
++ADD_VETH(vif1, vif1, br-int, "192.168.1.100/24", "f0:00:00:00:01:00", "192.168.1.1")
++
++check ovn-nbctl                                           \
++    -- lr-add R1                                          \
++    -- lrp-add R1 R1-S0 00:00:01:01:02:03 192.168.1.1/24  \
++    -- lrp-add R1 R1-PUB1 00:00:02:01:02:03 172.16.1.1/24 \
++    -- lrp-set-gateway-chassis R1-PUB1 hv1
++
++check ovn-nbctl                                           \
++    -- lr-add R2                                          \
++    -- set Logical_Router R2                              \
++            options:requested-tnl-key=$vrf                \
++            options:dynamic-routing=true                  \
++            options:dynamic-routing-redistribute=lb,nat   \
++    -- lrp-add R2 R2-PUB1 00:02:02:01:02:03 172.16.1.2/24 \
++    -- lrp-add R2 R2-PUB2 00:03:02:01:02:03 42.42.42.1/24 \
++    -- lrp-set-options R2-PUB2                            \
++            dynamic-routing-maintain-vrf=true             \
++    -- lrp-set-gateway-chassis R2-PUB2 hv1
++
++check ovn-nbctl                                  \
++    -- ls-add S0                                 \
++    -- lsp-add S0 S0-R1                          \
++    -- set Logical_Switch_Port S0-R1 type=router \
++            options:router-port=R1-S0            \
++    -- lsp-set-addresses S0-R1 router            \
++    -- lsp-add S0 vif1                           \
++    -- lsp-add S0 vif2
++
++check ovn-nbctl                                    \
++    -- ls-add PUB1                                 \
++    -- lsp-add PUB1 PUB1-R1                        \
++    -- set Logical_Switch_Port PUB1-R1 type=router \
++            options:router-port=R1-PUB1            \
++    -- lsp-set-addresses PUB1-R1 router            \
++    -- lsp-add PUB1 PUB1-R2                        \
++    -- set Logical_Switch_Port PUB1-R2 type=router \
++            options:router-port=R2-PUB1            \
++    -- lsp-set-addresses PUB1-R2 router            \
++    -- lsp-add PUB1 ln1                            \
++    -- lsp-set-addresses ln1 unknown               \
++    -- lsp-set-type ln1 localnet                   \
++    -- lsp-set-options ln1 network_name=phynet
++
++check ovn-nbctl                                    \
++    -- ls-add PUB2                                 \
++    -- lsp-add PUB2 PUB2-R2                        \
++    -- set Logical_Switch_Port PUB2-R2 type=router \
++            options:router-port=R2-PUB2            \
++    -- lsp-set-addresses PUB2-R2 router            \
++    -- lsp-add PUB2 ln2                            \
++    -- lsp-set-addresses ln2 unknown               \
++    -- lsp-set-type ln2 localnet                   \
++    -- lsp-set-options ln2 network_name=phynet
++
++OVN_POPULATE_ARP
++check ovn-nbctl --wait=hv sync
++wait_for_ports_up vif1
++
++AT_CHECK([test `ip route show table $vrf | wc -l` -eq 1], [1])
++AT_CHECK([ip link | grep -q ovnvrf$vrf:.*UP])
++
++dnl Create distributed NATs and associate them with vif1 and vif2.
++check ovn-nbctl --wait=hv                                                            \
++    -- lr-nat-add R1 dnat_and_snat 172.16.1.100 192.168.1.100 vif1 00:00:00:00:00:01 \
++    -- lr-nat-add R1 dnat_and_snat 172.16.1.200 192.168.1.200 vif2 00:00:00:00:00:02
++
++OVN_ROUTE_EQUAL([ovnvrf$vrf], [dnl
++blackhole 172.16.1.100 proto ovn metric 100
++blackhole 172.16.1.200 proto ovn metric 1000])
++
++dnl Set LR/LRP.options.dynamic-routing-redistribute-local-only=true
++dnl and verify that lower priority routes are not advertised anymore.
++check ovn-nbctl --wait=hv set logical_router_port R2-PUB1 \
++    options:dynamic-routing-redistribute-local-only=true
++
++OVN_ROUTE_EQUAL([ovnvrf$vrf], [dnl
++blackhole 172.16.1.100 proto ovn metric 100])
++
++check ovn-nbctl --wait=hv remove logical_router_port R2-PUB1     \
++    options dynamic-routing-redistribute-local-only              \
++    -- set logical_router R2                                     \
++            options:dynamic-routing-redistribute-local-only=true
++
++OVN_ROUTE_EQUAL([ovnvrf$vrf], [dnl
++blackhole 172.16.1.100 proto ovn metric 100])
++
++check ovn-nbctl --wait=hv remove logical_router R2  \
++    options dynamic-routing-redistribute-local-only
++
++OVN_ROUTE_EQUAL([ovnvrf$vrf], [dnl
++blackhole 172.16.1.100 proto ovn metric 100
++blackhole 172.16.1.200 proto ovn metric 1000])
++
++OVN_CLEANUP_CONTROLLER([hv1])
++
++dnl Ensure system resources are cleaned up.
++AT_CHECK([ip link | grep -q ovnvrf$vrf:.*UP], [1])
++AT_CHECK([test `ip route show table $vrf | wc -l` -eq 1], [1])
++
++as ovn-sb
++OVS_APP_EXIT_AND_WAIT([ovsdb-server])
++
++as ovn-nb
++OVS_APP_EXIT_AND_WAIT([ovsdb-server])
++
++as northd
++OVS_APP_EXIT_AND_WAIT([ovn-northd])
++
++as
++OVS_TRAFFIC_VSWITCHD_STOP(["/failed to query port patch-.*/d
++/Failed to acquire.*/d
++/connection dropped.*/d"])
++AT_CLEANUP
++])
++
+ OVN_FOR_EACH_NORTHD([
+ AT_SETUP([Mac binding aging - Probing])
+ AT_KEYWORDS([mac_binding_probing])
+diff --git a/utilities/ovn-ctl b/utilities/ovn-ctl
+index 48cfc3214..fe74e26f7 100755
+--- a/utilities/ovn-ctl
++++ b/utilities/ovn-ctl
+@@ -446,7 +446,8 @@ start_ic_ovsdb () {
+ 
+ sync_status() {
+     local ctl_file=$1
+-    ovn-appctl -t $ctl_file ovsdb-server/sync-status | awk '{if(NR==1) print $2}'
++    ovn-appctl -t $ctl_file ovsdb-server/sync-status | \
++                  awk '/state:/ {print $2; exit}'
+ }
+ 
+ status_ovnnb() {
+diff --git a/utilities/ovn-nbctl.c b/utilities/ovn-nbctl.c
+index e94658371..8ccf954fc 100644
+--- a/utilities/ovn-nbctl.c
++++ b/utilities/ovn-nbctl.c
+@@ -5802,26 +5802,27 @@ lr_get_name(const struct nbrec_logical_router *lr, char uuid_s[UUID_LEN + 1],
+ }
+ 
+ static char * OVS_WARN_UNUSED_RESULT
+-gc_by_name_or_uuid(struct ctl_context *ctx, const char *id, bool must_exist,
+-                   const struct nbrec_gateway_chassis **gc_p)
++gc_by_chassis_name_or_uuid(struct ctl_context *ctx,
++                           const char *id, bool must_exist,
++                           const struct nbrec_gateway_chassis **gc_p,
++                           const struct nbrec_logical_router_port *lrp)
+ {
+     const struct nbrec_gateway_chassis *gc = NULL;
+     *gc_p = NULL;
+ 
++    for (size_t i = 0; i < lrp->n_gateway_chassis; i++) {
++        if (!strcmp(lrp->gateway_chassis[i]->chassis_name, id)) {
++            *gc_p = lrp->gateway_chassis[i];
++            return NULL;
++        }
++    }
++
+     struct uuid gc_uuid;
+     bool is_uuid = uuid_from_string(&gc_uuid, id);
+     if (is_uuid) {
+         gc = nbrec_gateway_chassis_get_for_uuid(ctx->idl, &gc_uuid);
+     }
+ 
+-    if (!gc) {
+-        NBREC_GATEWAY_CHASSIS_FOR_EACH (gc, ctx->idl) {
+-            if (!strcmp(gc->name, id)) {
+-                break;
+-            }
+-        }
+-    }
+-
+     if (!gc && must_exist) {
+         return xasprintf("%s: gateway chassis %s not found", id,
+                          is_uuid ? "UUID" : "name");
+@@ -5840,6 +5841,7 @@ nbctl_pre_lrp_set_gateway_chassis(struct ctl_context *ctx)
+ 
+     ovsdb_idl_add_column(ctx->idl, &nbrec_gateway_chassis_col_name);
+     ovsdb_idl_add_column(ctx->idl, &nbrec_gateway_chassis_col_priority);
++    ovsdb_idl_add_column(ctx->idl, &nbrec_gateway_chassis_col_chassis_name);
+ }
+ 
+ static void
+@@ -5870,7 +5872,7 @@ nbctl_lrp_set_gateway_chassis(struct ctl_context *ctx)
+ 
+     gc_name = xasprintf("%s-%s", lrp_name, chassis_name);
+     const struct nbrec_gateway_chassis *gc;
+-    error = gc_by_name_or_uuid(ctx, gc_name, false, &gc);
++    error = gc_by_chassis_name_or_uuid(ctx, chassis_name, false, &gc, lrp);
+     if (error) {
+         ctx->error = error;
+         free(gc_name);
+diff --git a/utilities/ovn-trace.c b/utilities/ovn-trace.c
+index 8f59318be..9979467e4 100644
+--- a/utilities/ovn-trace.c
++++ b/utilities/ovn-trace.c
+@@ -1609,12 +1609,8 @@ execute_pop(const struct ovnact_push_pop *p, struct ofpbuf *stack,
+     const void *src = nx_stack_pop(stack, &src_bytes);
+     if (src) {
+         union mf_subvalue sv;
+-        uint8_t dst_bytes = DIV_ROUND_UP(sf.n_bits, 8);
++        memset(&sv, 0, sizeof sv);
+ 
+-        if (src_bytes < dst_bytes) {
+-            memset(&sv.u8[sizeof sv - dst_bytes], 0,
+-                   dst_bytes - src_bytes);
+-        }
+         memcpy(&sv.u8[sizeof sv - src_bytes], src, src_bytes);
+         mf_write_subfield_flow(&sf, &sv, uflow);
+         mf_format_subvalue(&sv, &s);
